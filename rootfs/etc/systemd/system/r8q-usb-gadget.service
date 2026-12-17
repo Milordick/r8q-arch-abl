@@ -1,0 +1,13 @@
+[Unit]
+Description=r8q USB NCM Gadget (172.16.42.1)
+DefaultDependencies=no
+After=sys-kernel-config.mount
+Before=network.target systemd-networkd.service sshd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'UDC=$(ls /sys/class/udc | head -1); [ -n "$UDC" ] || exit 0; mount -t configfs none /sys/kernel/config 2>/dev/null || true; G=/sys/kernel/config/usb_gadget/g1; mkdir -p $G/strings/0x409 $G/configs/c.1/strings/0x409 $G/functions/ncm.usb0; echo 0x1d6b > $G/idVendor; echo 0x0104 > $G/idProduct; echo "r8q-mainline" > $G/strings/0x409/product; echo "Samsung" > $G/strings/0x409/manufacturer; echo "r8q0001" > $G/strings/0x409/serialnumber; echo "ncm" > $G/configs/c.1/strings/0x409/configuration; ln -sf $G/functions/ncm.usb0 $G/configs/c.1/ 2>/dev/null || true; echo "$UDC" > $G/UDC 2>/dev/null || true; sleep 1; ip link set usb0 up 2>/dev/null || true; ip addr replace 172.16.42.1/24 dev usb0 2>/dev/null || true'
+
+[Install]
+WantedBy=multi-user.target

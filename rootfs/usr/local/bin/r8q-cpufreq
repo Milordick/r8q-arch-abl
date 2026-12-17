@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+for i in $(seq 20); do
+    [ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_governor ] && break
+    sleep 0.5
+done
+
+[ -r /etc/default/r8q-cpufreq ] && . /etc/default/r8q-cpufreq
+POLICY0_MAX=${POLICY0_MAX:-1248000}
+POLICY4_MAX=${POLICY4_MAX:-1574400}
+POLICY7_MAX=${POLICY7_MAX:-1862400}
+
+apply() {
+    d="/sys/devices/system/cpu/cpufreq/$1"
+    [ -d "$d" ] || return 0
+    [ -w "$d/scaling_max_freq" ] && printf "%s\n" "$2" > "$d/scaling_max_freq" || true
+    [ -w "$d/scaling_governor" ] && printf "performance\n" > "$d/scaling_governor" || true
+}
+
+apply policy0 "$POLICY0_MAX"
+apply policy4 "$POLICY4_MAX"
+apply policy7 "$POLICY7_MAX"
+
+ok=1
+for p in policy0 policy4 policy7; do
+    d="/sys/devices/system/cpu/cpufreq/$p"
+    [ -d "$d" ] || continue
+    gov=$(cat "$d/scaling_governor" 2>/dev/null || echo "?")
+    cur=$(cat "$d/scaling_cur_freq" 2>/dev/null || echo "?")
+    max=$(cat "$d/scaling_max_freq" 2>/dev/null || echo "?")
+    printf "r8q-cpufreq: %s governor=%s cur=%s max=%s\n" "$p" "$gov" "$cur" "$max" > /dev/kmsg || true
+    [ "$gov" = performance ] || ok=0
+done
+[ "$ok" = 1 ]

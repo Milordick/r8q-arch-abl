@@ -1,0 +1,14 @@
+[Unit]
+Description=r8q: keep CPUs out of deep idle states
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target basic.target r8q-gpu.service r8q-touch.service r8q-battery.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/r8q-cpuidle
+
+[Install]
+WantedBy=sysinit.target

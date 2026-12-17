@@ -1,0 +1,17 @@
+[Unit]
+Description=r8q CPU wedge emergency reboot guard
+After=local-fs.target
+Before=multi-user.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/r8q-wedge-guard.py
+Restart=always
+RestartSec=2
+TimeoutStopSec=3s
+OOMScoreAdjust=-1000
+MemoryMax=24M
+
+[Install]
+WantedBy=multi-user.target

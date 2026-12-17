@@ -1,0 +1,14 @@
+/build/
+/keys/
+/out/
+/backups/
+/lineage_r8q/
+/fw/
+/ArchLinuxARM-*.tar.gz
+*.img.tmp
+*.log
+__pycache__/
+*.pyc
+*.pyo
+*.orig
+*.rej

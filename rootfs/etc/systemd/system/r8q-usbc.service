@@ -1,0 +1,15 @@
+[Unit]
+Description=r8q: load max77705 MUIC/charger/USB-C after gadget, before msm
+After=r8q-usb-gadget.service local-fs.target
+Before=r8q-gpu.service
+Wants=r8q-usb-gadget.service
+ConditionPathExists=!/sys/class/typec/port0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "modprobe max77705; modprobe max77705_charger; sleep 0.2; modprobe max77705_usbc; sleep 1"
+TimeoutStartSec=40
+
+[Install]
+WantedBy=multi-user.target

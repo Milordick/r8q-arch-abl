@@ -1,0 +1,112 @@
+diff --git a/drivers/media/platform/qcom/iris/iris_ctrls.c b/drivers/media/platform/qcom/iris/iris_ctrls.c
+--- a/drivers/media/platform/qcom/iris/iris_ctrls.c
++++ b/drivers/media/platform/qcom/iris/iris_ctrls.c
+@@ -313,6 +313,17 @@
+ 	struct platform_inst_fw_cap *cap;
+ 	struct vb2_queue *q;
+ 
++	if (ctrl->id == V4L2_CID_MPEG_VIDEO_DEC_DISPLAY_DELAY ||
++	    ctrl->id == V4L2_CID_MPEG_VIDEO_DEC_DISPLAY_DELAY_ENABLE) {
++		if (inst->domain != DECODER)
++			return -EINVAL;
++		if (ctrl->id == V4L2_CID_MPEG_VIDEO_DEC_DISPLAY_DELAY)
++			inst->display_delay = ctrl->val;
++		else
++			inst->display_delay_enable = ctrl->val;
++		return 0;
++	}
++
+ 	cap = &inst->fw_caps[0];
+ 	cap_id = iris_get_cap_id(ctrl->id);
+ 	if (!iris_valid_cap_id(cap_id))
+@@ -356,7 +367,7 @@
+ 	 * V4L2_CID_MIN_BUFFERS_FOR_OUTPUT for encoder
+ 	 */
+ 
+-	ret = v4l2_ctrl_handler_init(&inst->ctrl_handler, num_ctrls + 1);
++	ret = v4l2_ctrl_handler_init(&inst->ctrl_handler, num_ctrls + 3);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -399,6 +410,12 @@
+ 	if (inst->domain == DECODER) {
+ 		v4l2_ctrl_new_std(&inst->ctrl_handler, NULL,
+ 				  V4L2_CID_MIN_BUFFERS_FOR_CAPTURE, 1, 32, 1, 4);
++		v4l2_ctrl_new_std(&inst->ctrl_handler, &iris_ctrl_ops,
++				  V4L2_CID_MPEG_VIDEO_DEC_DISPLAY_DELAY,
++				  0, 16383, 1, 0);
++		v4l2_ctrl_new_std(&inst->ctrl_handler, &iris_ctrl_ops,
++				  V4L2_CID_MPEG_VIDEO_DEC_DISPLAY_DELAY_ENABLE,
++				  0, 1, 1, 0);
+ 	} else {
+ 		v4l2_ctrl_new_std(&inst->ctrl_handler, NULL,
+ 				  V4L2_CID_MIN_BUFFERS_FOR_OUTPUT, 1, 32, 1, 4);
+@@ -1538,5 +1555,18 @@
+ 			cap->set(inst, i);
+ 	}
+ 
++	if (inst->domain == DECODER && inst->display_delay_enable &&
++	    inst->display_delay == 0) {
++		u32 decode_order = HFI_OUTPUT_ORDER_DECODE;
++
++		ret = hfi_ops->session_set_property(inst,
++				HFI_PROPERTY_PARAM_VDEC_OUTPUT_ORDER,
++				HFI_HOST_FLAGS_NONE, HFI_PORT_BITSTREAM,
++				HFI_PAYLOAD_U32_ENUM, &decode_order,
++				sizeof(u32));
++		if (ret)
++			return ret;
++	}
++
+ 	return 0;
+ }
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c b/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
+@@ -557,6 +557,21 @@
+ 		packet->shdr.hdr.size += sizeof(*multi);
+ 		break;
+ 	}
++	case HFI_PROPERTY_PARAM_VDEC_OUTPUT_ORDER: {
++		u32 *in = pdata, *order = prop_data;
++
++		switch (*in) {
++		case HFI_OUTPUT_ORDER_DECODE:
++		case HFI_OUTPUT_ORDER_DISPLAY:
++			break;
++		default:
++			return -EINVAL;
++		}
++
++		*order = *in;
++		packet->shdr.hdr.size += sizeof(u32);
++		break;
++	}
+ 	case HFI_PROPERTY_PARAM_BUFFER_SIZE_ACTUAL: {
+ 		struct hfi_buffer_size_actual *in = pdata, *sz = prop_data;
+ 
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1_defines.h b/drivers/media/platform/qcom/iris/iris_hfi_gen1_defines.h
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1_defines.h
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1_defines.h
+@@ -92,6 +92,9 @@
+ #define HFI_PROPERTY_CONFIG_FRAME_RATE			0x2001
+ #define HFI_PROPERTY_CONFIG_VIDEOCORES_USAGE		0x2002
+ 
++#define HFI_PROPERTY_PARAM_VDEC_OUTPUT_ORDER		0x1203005
++#define HFI_OUTPUT_ORDER_DISPLAY			0x1000001
++#define HFI_OUTPUT_ORDER_DECODE				0x1000002
+ #define HFI_PROPERTY_PARAM_VDEC_MULTI_STREAM		0x1003001
+ #define HFI_PROPERTY_PARAM_VDEC_PIXEL_BITDEPTH		0x1003007
+ #define HFI_PROPERTY_PARAM_VDEC_PIC_STRUCT		0x1003009
+diff --git a/drivers/media/platform/qcom/iris/iris_instance.h b/drivers/media/platform/qcom/iris/iris_instance.h
+--- a/drivers/media/platform/qcom/iris/iris_instance.h
++++ b/drivers/media/platform/qcom/iris/iris_instance.h
+@@ -125,6 +125,8 @@
+ 	u32				enc_scale_height;
+ 	u32				hfi_layer_type;
+ 	u32				hfi_layer_count;
++	u32				display_delay;
++	u32				display_delay_enable;
+ };
+ 
+ #endif

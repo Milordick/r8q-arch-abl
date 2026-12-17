@@ -1,0 +1,29 @@
+# Example Wi-Fi profile. Copy to wifi-home.nmconnection, chmod 600,
+# then replace SSID / PSK / static address before enabling.
+[connection]
+id=wifi-home
+type=wifi
+interface-name=wlan0
+autoconnect=true
+
+[wifi]
+mode=infrastructure
+ssid=YOUR_SSID
+
+[wifi-security]
+auth-alg=open
+key-mgmt=wpa-psk
+psk=YOUR_WIFI_PASSWORD
+
+[ipv4]
+method=manual
+address1=192.168.1.50/24
+gateway=192.168.1.1
+dns=1.1.1.1;8.8.8.8;
+route-metric=600
+
+[ipv6]
+addr-gen-mode=default
+method=auto
+
+[proxy]

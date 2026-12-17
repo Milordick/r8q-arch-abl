@@ -1,0 +1,19 @@
+[connection]
+id=Redmi USB
+uuid=ef4a873e-4b9e-4562-9fad-00b795cb00f3
+type=ethernet
+autoconnect-priority=50
+interface-name=enu1u4
+
+[ethernet]
+
+[ipv4]
+address1=172.16.42.2/24
+method=manual
+never-default=true
+
+[ipv6]
+addr-gen-mode=default
+method=disabled
+
+[proxy]

@@ -1,0 +1,13 @@
+[Unit]
+Description=r8q: keep Adreno GPU at 587 MHz for smooth UI frame pacing
+After=r8q-gpu.service sysinit.target
+Wants=r8q-gpu.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -d /sys/class/devfreq/3d00000.gpu ] && exit 0; sleep 0.2; done; exit 0'
+ExecStart=/usr/local/bin/r8q-gpu-minfreq.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

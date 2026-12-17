@@ -1,0 +1,114 @@
+#!/bin/busybox sh
+BB=/bin/busybox
+$BB --install -s /bin 2>/dev/null
+export PATH=/bin HOME=/ TERM=linux
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || mdev -s
+mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+echo 8 > /proc/sys/kernel/printk 2>/dev/null
+
+findpart() {
+    for u in /sys/class/block/*/uevent; do
+        if grep -qi "^PARTNAME=$1\$" "$u" 2>/dev/null; then
+            echo "/dev/$($BB basename "$($BB dirname "$u")")"; return 0
+        fi
+    done
+    return 1
+}
+
+setup_gadget() {
+    UDC=$(ls /sys/class/udc 2>/dev/null | head -1)
+    [ -n "$UDC" ] || return 1
+    mount -t configfs none /sys/kernel/config 2>/dev/null
+    G=/sys/kernel/config/usb_gadget/g1
+    mkdir -p $G/strings/0x409 $G/configs/c.1/strings/0x409 $G/functions/ncm.usb0 || return 1
+    echo 0x1d6b > $G/idVendor; echo 0x0104 > $G/idProduct
+    echo "r8q-rescue" > $G/strings/0x409/product
+    echo "Samsung" > $G/strings/0x409/manufacturer
+    echo "r8q0001" > $G/strings/0x409/serialnumber
+    echo "ncm" > $G/configs/c.1/strings/0x409/configuration
+    ln -s $G/functions/ncm.usb0 $G/configs/c.1/ 2>/dev/null
+    echo "$UDC" > $G/UDC || return 1
+    sleep 2
+    ifconfig usb0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null
+    mkdir -p /dev/pts; mount -t devpts devpts /dev/pts 2>/dev/null
+    telnetd -l /bin/sh -b 172.16.42.1 2>/dev/null
+}
+
+fail_shell() {
+    echo "!! R8Q RESCUE FAILED: $1"
+    setup_gadget
+    while true; do
+        echo "==== [r8q-rescue-fail hb uptime $(cut -d' ' -f1 /proc/uptime)s] $1 ===="
+        sleep 20
+    done
+}
+
+run_fsck() {
+    local pass=1
+    local frc=8
+    while [ "$pass" -le 3 ]; do
+        echo "=== e2fsck pass $pass on $ROOT ===" >> /e2fsck.log
+        /usr/bin/e2fsck -f -y -C 0 "$ROOT" >> /e2fsck.log 2>&1
+        frc=$?
+        echo "=== e2fsck pass $pass rc=$frc ===" >> /e2fsck.log
+        [ "$frc" -le 2 ] && break
+        pass=$((pass + 1))
+    done
+    return "$frc"
+}
+
+ROOT=$(findpart userdata)
+[ -n "$ROOT" ] || fail_shell "userdata partition never appeared"
+[ -x /usr/bin/e2fsck ] || fail_shell "e2fsck missing in rescue initramfs"
+
+: > /e2fsck.log
+run_fsck
+rc=$?
+if [ "$rc" -ge 4 ]; then
+    echo "=== removing corrupt empty dir /home/alarm/.cache/mesa_shader_cache/0c ===" >> /e2fsck.log
+    /usr/bin/debugfs -w -R "rmdir /home/alarm/.cache/mesa_shader_cache/0c" "$ROOT" >> /e2fsck.log 2>&1
+    echo "=== debugfs rmdir rc=$? ===" >> /e2fsck.log
+    run_fsck
+    rc=$?
+fi
+if [ "$rc" -ge 4 ]; then
+    fail_shell "e2fsck failed rc=$rc"
+fi
+echo "=== enable ext4 journal ===" >> /e2fsck.log
+/usr/bin/tune2fs -O has_journal -J size=64 "$ROOT" >> /e2fsck.log 2>&1
+trc=$?
+echo "=== tune2fs has_journal rc=$trc ===" >> /e2fsck.log
+if [ "$trc" -ne 0 ]; then
+    fail_shell "tune2fs has_journal failed rc=$trc"
+fi
+run_fsck
+rc=$?
+if [ "$rc" -ge 4 ]; then
+    fail_shell "e2fsck after journal failed rc=$rc"
+fi
+/usr/bin/tune2fs -l "$ROOT" >> /e2fsck.log 2>&1
+/usr/bin/tune2fs -c 0 -i 0 "$ROOT" >> /e2fsck.log 2>&1 || true
+echo "=== rescue fsck+journal final rc=$rc ===" >> /e2fsck.log
+sync
+
+mkdir -p /newroot
+mount -t ext4 "$ROOT" /newroot || fail_shell "ext4 mount after fsck failed (rc=$rc)"
+cat /e2fsck.log > /newroot/root/rescue-fsck.log
+IMG=/newroot/root/recovery-auto-20261216.img
+[ -s "$IMG" ] || fail_shell "normal auto boot image missing: $IMG"
+sum=$(sha256sum "$IMG" | cut -d' ' -f1)
+echo "=== r8q rescue: normal image sha=$sum rc=$rc ==="
+if [ "$sum" != "0865fa91aef97540643c9c0357876d2c9b7af48f7c126a209a3a80e67114d0d3" ]; then
+    fail_shell "normal boot image sha mismatch"
+fi
+cat "$IMG" > /dev/sda24
+sync
+umount /newroot 2>/dev/null
+sync
+reboot -f
+sleep 5
+echo b > /proc/sysrq-trigger
+fail_shell "reboot returned"

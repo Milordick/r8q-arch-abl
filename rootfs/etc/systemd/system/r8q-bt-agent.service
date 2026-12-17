@@ -1,0 +1,15 @@
+[Unit]
+PartOf=bluetooth.service
+Description=r8q BlueZ pairing agent (auto-trust paired devices)
+After=bluetooth.service r8q-bt-config.service
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /usr/local/bin/r8q-bt-agent.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=bluetooth.target

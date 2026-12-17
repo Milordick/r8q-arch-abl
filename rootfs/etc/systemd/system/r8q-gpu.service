@@ -1,0 +1,19 @@
+[Unit]
+Description=r8q: load msm (Adreno GPU + DPU/DSI display with the S6E3FC3 panel)
+Documentation=man:modprobe(8)
+After=basic.target systemd-udev-trigger.service r8q-cpuidle.service r8q-touch.service r8q-battery.service r8q-wifi.service
+Before=getty@tty1.service display-manager.service multi-user.target shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=!/dev/dri/renderD128
+
+[Service]
+Type=oneshot
+ExecStartPre=-/usr/bin/udevadm settle --timeout=8
+ExecStartPre=-/usr/bin/modprobe panel_samsung_s6e3fc3
+ExecStart=/usr/bin/modprobe msm
+ExecStartPost=/bin/sh -c "for i in $(seq 100); do for c in /sys/class/drm/card[0-9]*; do [ \"$(basename \"$(readlink -f \"$c/device/driver\")\")\" = msm_dpu ] && exit 0; done; sleep 0.1; done; echo \"r8q-gpu: msm display did not appear within 10 s\" >&2; exit 0"
+RemainAfterExit=yes
+TimeoutStopSec=3s
+
+[Install]
+WantedBy=multi-user.target

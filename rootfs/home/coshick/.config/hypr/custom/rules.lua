@@ -1,0 +1,5 @@
+hl.window_rule({ match = { title = "^(illogical-impulse Settings)$" }, float = false })
+hl.window_rule({ match = { title = "^(illogical-impulse Settings)$" }, center = true })
+hl.window_rule({ match = { title = "^(illogical-impulse Settings)$" }, size = { "(monitor_w*0.96)", "(monitor_h*0.88)" } })
+hl.window_rule({ match = { class = "^(org\\.quickshell)$" }, max_size = { "(monitor_w*0.96)", "(monitor_h*0.90)" } })
+hl.window_rule({ match = { class = "^(org\\.quickshell)$" }, center = true })

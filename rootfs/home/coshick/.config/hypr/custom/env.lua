@@ -1,0 +1,10 @@
+hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
+hl.env("XCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Classic")
+hl.env("HYPRCURSOR_SIZE", "24")
+hl.env("QT_ENABLE_HIGHDPI_SCALING", "1")
+-- Icon theme for Qt apps / Quickshell (breeze-plus-dark inherits breeze-dark,breeze,hicolor)
+hl.env("QT_QPA_SYSTEM_ICON_THEME", "breeze-plus-dark")
+
+-- Electron/Chromium apps: native Wayland (avoid XWayland lag on Freedreno)
+hl.env("ELECTRON_OZONE_PLATFORM_HINT", "wayland")

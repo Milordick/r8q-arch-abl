@@ -1,0 +1,14 @@
+       0 bin
+ 2046224 bin/busybox
+       0 dev
+       0 dev/pts
+    4452 init
+       0 mnt
+       0 mnt/esp
+       0 newroot
+       0 proc
+       0 sys
+       0 dev/console
+       0 dev/null
+       0 dev/tty0
+       0 TRAILER!!!

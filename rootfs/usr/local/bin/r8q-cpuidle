@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+for c in /sys/devices/system/cpu/cpu[0-9]*; do
+    [ -w "$c/cpuidle/state1/disable" ] && printf "1\n" > "$c/cpuidle/state1/disable" || true
+done
+for p in /sys/devices/system/cpu/cpufreq/policy*; do
+    [ -w "$p/scaling_governor" ] || continue
+    printf "ondemand\n" > "$p/scaling_governor"
+done
+printf "691200\n" > /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq
+printf "1804800\n" > /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq
+printf "710400\n" > /sys/devices/system/cpu/cpufreq/policy4/scaling_min_freq
+printf "2419200\n" > /sys/devices/system/cpu/cpufreq/policy4/scaling_max_freq
+printf "844800\n" > /sys/devices/system/cpu/cpufreq/policy7/scaling_min_freq
+printf "2745600\n" > /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq
+for d in /sys/devices/system/cpu/cpufreq/ondemand /sys/devices/system/cpu/cpufreq/policy*/ondemand; do
+    [ -w "$d/sampling_rate" ] && printf "50000\n" > "$d/sampling_rate" || true
+    [ -w "$d/up_threshold" ] && printf "80\n" > "$d/up_threshold" || true
+    [ -w "$d/sampling_down_factor" ] && printf "2\n" > "$d/sampling_down_factor" || true
+done
+printf "r8q-cpuidle: ondemand sampling=50ms dynamic 0.69-1.80 / 0.71-2.42 / 0.84-2.75 GHz\n" > /dev/kmsg || true

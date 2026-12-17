@@ -1,0 +1,4 @@
+singleton Theme 1.0 Theme.qml
+singleton SysInfo 1.0 SysInfo.qml
+DesktopBar 1.0 DesktopBar.qml
+DesktopDock 1.0 DesktopDock.qml

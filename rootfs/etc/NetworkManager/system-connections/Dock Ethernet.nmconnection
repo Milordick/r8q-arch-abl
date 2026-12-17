@@ -1,0 +1,19 @@
+[connection]
+id=Dock Ethernet
+uuid=03a2e6a6-ffb4-40d4-992a-9f1d3b83b06c
+type=ethernet
+autoconnect-priority=100
+interface-name=enu1u1
+
+[ethernet]
+
+[ipv4]
+method=auto
+route-metric=100
+
+[ipv6]
+addr-gen-mode=default
+method=auto
+route-metric=100
+
+[proxy]

@@ -1,0 +1,5 @@
+[Unit]
+Description=Save current system clock timestamp for next boot
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/r8q-clock-save.sh

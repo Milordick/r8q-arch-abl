@@ -1,0 +1,764 @@
+diff --git a/drivers/usb/typec/max77705_usbc.c b/drivers/usb/typec/max77705_usbc.c
+--- a/drivers/usb/typec/max77705_usbc.c
++++ b/drivers/usb/typec/max77705_usbc.c
+@@ -86,13 +86,22 @@
+ #define CC_INT_USED		(CC_INT_CCPINSTAT | CC_INT_CCISTAT | \
+ 				 CC_INT_CCSTAT)
+ 
+-/* CC_STATUS0 */
+-#define CC_STATUS0_CCSTAT	GENMASK(7, 6)
+-#define CC_STATUS0_CCISTAT	GENMASK(5, 3)
+-#define CC_STATUS0_CCPINSTAT	GENMASK(2, 0)
++/*
++ * CC_STATUS0 (0x0a), layout from Samsung's downstream max77705 drivers:
++ *   [7:6] CC pin state (0 none, 1 CC1 active, 2 CC2 active)
++ *   [5:4] Rp current advertisement while acting as UFP/sink (0 none, 1 USB
++ *         default 500 mA, 2 1.5 A, 3 3.0 A)
++ *   [3]   VCONN status
++ *   [2:0] CC state (0 detached, 1 sink/UFP, 2 source/DFP, 3+ accessories)
++ */
++#define CC_STATUS0_CCPINSTAT	GENMASK(7, 6)
++#define CC_STATUS0_CCISTAT	GENMASK(5, 4)
++#define CC_STATUS0_CCVCNSTAT	BIT(3)
++#define CC_STATUS0_CCSTAT	GENMASK(2, 0)
+ #define CCSTAT_NONE		0
+-#define CCSTAT_DFP		1
+-#define CCSTAT_UFP		2
++#define CCSTAT_SINK		1
++#define CCSTAT_SOURCE		2
++#define CCISTAT_NONE		0
+ #define CCISTAT_500MA		1
+ #define CCISTAT_1P5A		2
+ #define CCISTAT_3P0A		3
+@@ -118,14 +127,26 @@
+ 				 PD_INT_VDM_DP_STATUS)
+ 
+ #define PDMSG_PS_RDY_RECEIVED	0x01
++#define PDMSG_SOURCE_PS_RDY_SENT 0x04
++#define PDMSG_DR_SWAP_REQ_RECEIVED 0x07
++#define PDMSG_PR_SWAP_REQ_RECEIVED 0x08
+ #define PDMSG_SRC_CAP_RECEIVED	0x0b
++#define PDMSG_VDM_ATTN_RECEIVED	0x11
++#define PDMSG_REJECT_RECEIVED	0x12
++#define PDMSG_NOT_SUPPORTED_RECEIVED 0x13
++#define PDMSG_PRSWAP_SNKTOSRC_SENT 0x14
++#define PDMSG_PRSWAP_SRCTOSNK_SENT 0x15
++#define PDMSG_HARDRESET_RECEIVED 0x16
+ #define PDMSG_VBUS_ON		0x17
+ #define PDMSG_VBUS_OFF		0x18
++#define PDMSG_HARDRESET_SENT	0x19
+ #define PDMSG_PRSWAP_SRCTOSWAP	0x1a
+ #define PDMSG_PRSWAP_SWAPTOSNK	0x1b
++#define PDMSG_PRSWAP_SNKTOSWAP	0x1c
+ #define PDMSG_PRSWAP_SWAPTOSRC	0x1d
+ 
+ #define PD_STATUS1_DATAROLE	BIT(7)
++#define PD_STATUS1_PSRDY	BIT(4)
+ 
+ #define SWAP_REQ_DR_SWAP	0x01
+ #define SWAP_REQ_PR_SWAP	0x02
+@@ -260,7 +281,17 @@
+ 	bool dp_id_retried;
+ 	bool altmode_on;
+ 	bool pd_active;
++	bool pd_ps_rdy;
++	bool pwr_sink_pending;
++	bool attached;
+ 	u8 srccap_tries;
++	u8 pdo_idx;
++	u8 pdo_req_tries;
++	unsigned long pdo_req_jiffies;
++	u8 dp_id_tries;
++	unsigned long dp_id_jiffies;
++	u8 src_swap_tries;
++	unsigned long src_swap_jiffies;
+ 	u8 force_dp_pin;
+ 	bool afc_tried;
+ 	bool disconnect_seen;
+@@ -483,8 +514,10 @@
+ 		return 3000000;
+ 	case CCISTAT_1P5A:
+ 		return 1500000;
+-	default:
++	case CCISTAT_500MA:
+ 		return 500000;
++	default:
++		return 0;
+ 	}
+ }
+ 
+@@ -661,19 +694,29 @@
+ 	usbc->disconnect_seen = false;
+ 	spin_unlock_irqrestore(&usbc->vdm_lock, flags);
+ 
++	usbc->attached = false;
+ 	usbc->pr_swap_tried = false;
+ 	usbc->dr_swap_tried = false;
+ 	usbc->src_swap_tried = false;
++	usbc->src_swap_tries = 0;
++	usbc->src_swap_jiffies = 0;
+ 	usbc->dp_svid = 0;
+ 	usbc->dp_pin_caps = 0;
+ 	usbc->dp_selected_pin = 0;
+ 	usbc->dp_id_sent = false;
+ 	usbc->dp_id_retried = false;
++	usbc->dp_id_tries = 0;
++	usbc->dp_id_jiffies = 0;
+ 	usbc->dp_pin_sent = false;
+ 	usbc->dp_hpd = false;
+ 	usbc->vbus_suppressed = false;
+ 	usbc->pd_active = false;
++	usbc->pd_ps_rdy = false;
++	usbc->pwr_sink_pending = false;
+ 	usbc->srccap_tries = 0;
++	usbc->pdo_idx = 0;
++	usbc->pdo_req_tries = 0;
++	usbc->pdo_req_jiffies = 0;
+ 	usbc->force_dp_pin = 0;
+ 	usbc->pd_active_jiffies = 0;
+ 	usbc->afc_tried = false;
+@@ -698,13 +741,17 @@
+ 					    u8 cc_stat)
+ {
+ 	u8 chgtyp = FIELD_GET(BC_STATUS_CHGTYP, bc);
++	bool sink = (cc_stat == CCSTAT_SINK);
+ 	int ua = max77705_usbc_port_ua(bc);
+ 
+-	if ((bc & BC_STATUS_VBUSDET) && chgtyp != CHGTYP_SDP)
++	/* While we are the UFP/sink, the Type-C Rp current advertisement and
++	 * the BC1.2 result both apply; Samsung's downstream stack takes the
++	 * larger of the two.  Do not apply Rp current while we are the source.
++	 */
++	if (sink && (bc & BC_STATUS_VBUSDET))
+ 		ua = max(ua, max77705_usbc_cc_ua(cc0));
+-	if ((bc & BC_STATUS_VBUSDET) && cc_stat != CCSTAT_DFP &&
+-	    chgtyp == CHGTYP_DCP && !usbc->pd_active &&
+-	    !usbc->afc_tried) {
++	if (sink && (bc & BC_STATUS_VBUSDET) && chgtyp == CHGTYP_DCP &&
++	    !usbc->pd_active && !usbc->afc_tried) {
+ 		u8 hv = 0x46; /* 9V AFC */
+ 		u8 afc_res[2] = {};
+ 
+@@ -727,7 +774,7 @@
+ 	unsigned int bc = 0, cc0 = 0, cc1 = 0, pd0 = 0, pd1 = 0, st1 = 0, st2 = 0;
+ 	unsigned long flags;
+ 	bool saw_disconnect = false;
+-	bool pin_flipped;
++	bool ext_vbus, data_dfp, source, sink;
+ 	u8 chgtyp, prchgtyp, cc_stat, cc_pin;
+ 	int ret;
+ 
+@@ -755,18 +802,6 @@
+ 	usbc->disconnect_seen = false;
+ 	spin_unlock_irqrestore(&usbc->vdm_lock, flags);
+ 
+-	pin_flipped = (cc_stat != CCSTAT_NONE &&
+-		       usbc->prev_cc_stat != CCSTAT_NONE &&
+-		       usbc->prev_cc_pin != CCPIN_NONE &&
+-		       cc_pin != CCPIN_NONE &&
+-		       cc_pin != usbc->prev_cc_pin);
+-
+-	if (cc_stat != CCSTAT_NONE && (saw_disconnect || pin_flipped)) {
+-		dev_info(usbc->dev, "USBC reset stale attach state (disc=%d flip=%d)\n",
+-			 saw_disconnect, pin_flipped);
+-		max77705_usbc_reset_attach_state(usbc);
+-	}
+-
+ 	if (!usbc->bc_valid || usbc->cc0_status != cc0 || usbc->cc1_status != cc1) {
+ 		dev_info(usbc->dev,
+ 			 "USBC regs: ST1=0x%02x ST2=0x%02x BC=0x%02x CC0=0x%02x CC1=0x%02x PD0=0x%02x PD1=0x%02x\n",
+@@ -775,20 +810,65 @@
+ 		usbc->cc1_status = cc1;
+ 	}
+ 
+-	if (usbc->port && cc_stat != CCSTAT_NONE) {
++	if (!usbc->bc_valid || usbc->bc_status != bc) {
++		if (bc & BC_STATUS_VBUSDET)
++			dev_info(usbc->dev,
++				 "VBUS present, charger %s (%s)%s [BC_STATUS 0x%02x CC0 0x%02x]\n",
++				 chgtyp_names[chgtyp], prchgtyp_names[prchgtyp],
++				 (bc & BC_STATUS_DCDTMO) ? ", DCD timeout" : "",
++				 bc, cc0);
++		else
++			dev_info(usbc->dev, "VBUS removed [BC_STATUS 0x%02x CC0 0x%02x]\n",
++				 bc, cc0);
++		usbc->bc_status = bc;
++		usbc->bc_valid = true;
++	}
++
++	if (cc_stat == CCSTAT_NONE) {
++		if (usbc->attached) {
++			dev_info(usbc->dev, "USB-C detached\n");
++			max77705_usbc_reset_attach_state(usbc);
++		}
++		cancel_delayed_work(&usbc->host_poll_work);
++		cancel_delayed_work(&usbc->pr_swap_work);
++		cancel_delayed_work(&usbc->dp_hpd_work);
++		if (usbc->altmode_on && usbc->irq > 0) {
++			max77705_usbc_enable_altmode(usbc, ALTMODE_ENABLE_SRCCAP);
++			usbc->altmode_on = false;
++		}
++		max77705_usbc_set_vbus(usbc, false);
++		max77705_usbc_set_role(usbc, USB_ROLE_NONE);
++		usbc->prev_cc_stat = CCSTAT_NONE;
++		usbc->prev_cc_pin = CCPIN_NONE;
++		max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
++		goto out_unlock;
++	}
++
++	/* A CC detach interrupt observed while attach_work was pending means the
++	 * old partner went away and a new one attached before we processed it.
++	 * Only then is clearing the old PD/VDM session legitimate; PR_SWAP only
++	 * changes CC_STAT (source <-> sink) and must preserve DP altmode state.
++	 */
++	if (saw_disconnect && usbc->attached) {
++		dev_info(usbc->dev, "USBC stale detach followed by new attach, resetting state\n");
++		max77705_usbc_reset_attach_state(usbc);
++	}
++	usbc->attached = true;
++	usbc->prev_cc_stat = cc_stat;
++	if (cc_pin != CCPIN_NONE)
++		usbc->prev_cc_pin = cc_pin;
++
++	if (usbc->port && usbc->last_orient == TYPEC_ORIENTATION_NONE) {
+ 		enum typec_orientation orient = TYPEC_ORIENTATION_NONE;
+ 
+-		if (cc_stat == CCSTAT_DFP)
+-			orient = TYPEC_ORIENTATION_NORMAL;
+-		else if (cc_pin == CCPIN_CC1)
++		if (cc_pin == CCPIN_CC1)
+ 			orient = TYPEC_ORIENTATION_NORMAL;
+ 		else if (cc_pin == CCPIN_CC2)
+ 			orient = TYPEC_ORIENTATION_REVERSE;
+ 
+-		/* Lock orientation on first detection of a physical attach until CCSTAT_NONE
+-		 * so post-PR_Swap CC0 flips in max77705 firmware never corrupt SBU/QMP polarity. */
+-		if (orient != TYPEC_ORIENTATION_NONE &&
+-		    usbc->last_orient == TYPEC_ORIENTATION_NONE) {
++		/* Physical cable orientation is fixed for the whole attach and
++		 * does not change across a PD PR_SWAP. */
++		if (orient != TYPEC_ORIENTATION_NONE) {
+ 			typec_set_orientation(usbc->port, orient);
+ 			if (usbc->sw)
+ 				typec_switch_set(usbc->sw, orient);
+@@ -796,113 +876,78 @@
+ 		}
+ 	}
+ 
+-	if (cc_stat == CCSTAT_NONE) {
+-		max77705_usbc_reset_attach_state(usbc);
+-		if (usbc->altmode_on && usbc->irq > 0) {
+-			max77705_usbc_enable_altmode(usbc, ALTMODE_ENABLE_SRCCAP);
+-			usbc->altmode_on = false;
+-		}
+-	} else {
+-		usbc->prev_cc_stat = cc_stat;
+-		if (cc_pin != CCPIN_NONE)
+-			usbc->prev_cc_pin = cc_pin;
+-		if (!usbc->altmode_on && usbc->irq > 0) {
+-			max77705_usbc_enable_altmode(usbc, ALTMODE_ENABLE_SRC_VDM);
+-			usbc->altmode_on = true;
+-		}
++	if (!usbc->altmode_on && usbc->irq > 0) {
++		max77705_usbc_enable_altmode(usbc, ALTMODE_ENABLE_SRC_VDM);
++		usbc->altmode_on = true;
+ 	}
+ 
+-	if (cc_stat == CCSTAT_DFP) {
+-		bool ext_vbus = !!(bc & BC_STATUS_VBUSDET) || usbc->pd_active;
++	source = (cc_stat == CCSTAT_SOURCE);
++	sink = (cc_stat == CCSTAT_SINK);
++	data_dfp = !!(pd1 & PD_STATUS1_DATAROLE);
++	ext_vbus = !!(bc & BC_STATUS_VBUSDET) ||
++		   (usbc->pd_active && sink);
+ 
+-		if (ext_vbus) {
+-			usbc->vbus_suppressed = true;
+-			max77705_usbc_set_vbus(usbc, false);
+-		} else {
+-			max77705_usbc_set_vbus(usbc, !usbc->vbus_suppressed);
+-		}
+-		ret = max77705_usbc_switch_to_usb(usbc);
+-		if (ret)
+-			dev_err(usbc->dev, "cannot set the USB switch: %d\n", ret);
+-		max77705_usbc_set_role(usbc, USB_ROLE_HOST);
+-		if (usbc->port) {
+-			typec_set_data_role(usbc->port, TYPEC_HOST);
+-			typec_set_pwr_role(usbc->port,
+-					   ext_vbus ? TYPEC_SINK : TYPEC_SOURCE);
+-		}
+-		if (ext_vbus)
+-			max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
+-		if ((pd1 & PD_STATUS1_DATAROLE) && !usbc->dp_id_sent && !usbc->dp_svid) {
+-			usbc->dp_id_sent = true;
+-			max77705_usbc_vdm_send_discover_id(usbc);
+-		}
+-		queue_delayed_work(usbc->wq, &usbc->host_poll_work,
+-				   msecs_to_jiffies(200));
++	if (!source && !sink) {
++		/* Accessory / error / disabled CC states: keep the data path off. */
++		cancel_delayed_work(&usbc->host_poll_work);
++		cancel_delayed_work(&usbc->pr_swap_work);
++		max77705_usbc_set_vbus(usbc, false);
++		max77705_usbc_set_role(usbc, USB_ROLE_NONE);
++		max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
+ 		goto out_unlock;
+ 	}
+ 
+-	cancel_delayed_work(&usbc->host_poll_work);
+-	max77705_usbc_set_vbus(usbc, false);
++	/* Route D+/D- to the AP for both host and device data roles. */
++	ret = max77705_usbc_switch_to_usb(usbc);
++	if (ret)
++		dev_err(usbc->dev, "cannot set the USB switch: %d\n", ret);
+ 
+-	if (!usbc->bc_valid || usbc->bc_status != bc) {
+-		if (bc & BC_STATUS_VBUSDET)
+-			dev_info(usbc->dev,
+-				 "VBUS present, charger %s (%s)%s [BC_STATUS 0x%02x CC0 0x%02x]\n",
+-				 chgtyp_names[chgtyp], prchgtyp_names[prchgtyp],
+-				 (bc & BC_STATUS_DCDTMO) ? ", DCD timeout" : "",
+-				 bc, cc0);
+-		else
+-			dev_info(usbc->dev, "VBUS removed [BC_STATUS 0x%02x CC0 0x%02x]\n",
+-				 bc, cc0);
+-		usbc->bc_status = bc;
+-		usbc->bc_valid = true;
++	max77705_usbc_set_role(usbc, data_dfp ? USB_ROLE_HOST : USB_ROLE_DEVICE);
++	if (usbc->port) {
++		typec_set_data_role(usbc->port,
++				    data_dfp ? TYPEC_HOST : TYPEC_DEVICE);
++		typec_set_pwr_role(usbc->port,
++				   sink ? TYPEC_SINK : TYPEC_SOURCE);
+ 	}
+ 
+-	if (cc_stat == CCSTAT_UFP) {
+-		bool pd_dfp = !!(pd1 & PD_STATUS1_DATAROLE);
+-
+-		if (pd_dfp) {
+-			ret = max77705_usbc_switch_to_usb(usbc);
+-			if (ret)
+-				dev_err(usbc->dev, "cannot set the USB switch: %d\n", ret);
+-			max77705_usbc_set_role(usbc, USB_ROLE_HOST);
++	if (source) {
++		if (ext_vbus || usbc->pwr_sink_pending) {
++			/* Do not fight an external source / a PR_SWAP in flight. */
++			usbc->vbus_suppressed = true;
++			max77705_usbc_set_vbus(usbc, false);
+ 		} else {
+-			max77705_usbc_set_role(usbc, USB_ROLE_DEVICE);
++			usbc->vbus_suppressed = false;
++			max77705_usbc_set_vbus(usbc, true);
+ 		}
+-		if (usbc->port) {
+-			typec_set_data_role(usbc->port,
+-					    pd_dfp ? TYPEC_HOST : TYPEC_DEVICE);
+-			typec_set_pwr_role(usbc->port, TYPEC_SINK);
++		if (data_dfp && !usbc->dp_id_sent && !usbc->dp_svid) {
++			usbc->dp_id_sent = true;
++			usbc->dp_id_tries = 1;
++			usbc->dp_id_jiffies = jiffies;
++			max77705_usbc_vdm_send_discover_id(usbc);
+ 		}
+-		if ((bc & BC_STATUS_VBUSDET) &&
+-		    pd_dfp && !usbc->dp_id_sent && !usbc->dp_svid) {
++		queue_delayed_work(usbc->wq, &usbc->host_poll_work,
++				   msecs_to_jiffies(200));
++	} else { /* sink */
++		usbc->pwr_sink_pending = false;
++		usbc->vbus_suppressed = true;
++		max77705_usbc_set_vbus(usbc, false);
++		if (ext_vbus && data_dfp && !usbc->dp_id_sent &&
++		    !usbc->dp_svid) {
+ 			usbc->dp_id_sent = true;
++			usbc->dp_id_tries = 1;
++			usbc->dp_id_jiffies = jiffies;
+ 			max77705_usbc_vdm_send_discover_id(usbc);
+ 		}
+-		if (!(bc & BC_STATUS_VBUSDET) &&
+-		    pd_dfp && !usbc->pr_swap_tried)
++		if (!ext_vbus && data_dfp && !usbc->pr_swap_tried)
+ 			queue_delayed_work(usbc->wq, &usbc->pr_swap_work,
+ 					   msecs_to_jiffies(1200));
+ 		else
+ 			cancel_delayed_work(&usbc->pr_swap_work);
+ 		queue_delayed_work(usbc->wq, &usbc->host_poll_work,
+ 				   msecs_to_jiffies(400));
+-	} else {
+-		cancel_delayed_work(&usbc->host_poll_work);
+-		cancel_delayed_work(&usbc->pr_swap_work);
+-		max77705_usbc_set_role(usbc, USB_ROLE_NONE);
+ 	}
+ 
+ 	max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
+-
+-	if ((bc & BC_STATUS_VBUSDET) &&
+-	    (chgtyp == CHGTYP_SDP || chgtyp == CHGTYP_CDP ||
+-	     (bc & BC_STATUS_DCDTMO))) {
+-		ret = max77705_usbc_switch_to_usb(usbc);
+-		if (ret)
+-			dev_err(usbc->dev, "cannot set the USB switch: %d\n",
+-				ret);
+-	}
+ out_unlock:
+ 	mutex_unlock(&usbc->state_lock);
+ }
+@@ -913,12 +958,10 @@
+ 		container_of(work, struct max77705_usbc, host_poll_work.work);
+ 	unsigned int cc0 = 0, pd1 = 0, bc = 0;
+ 	u8 cc_stat;
++	bool sink, source, ext_vbus, data_dfp;
+ 
+ 	mutex_lock(&usbc->state_lock);
+ 
+-	if (usbc->last_role == USB_ROLE_NONE && !usbc->bc_valid)
+-		goto out_unlock;
+-
+ 	max77705_usbc_drain_irqs(usbc);
+ 
+ 	if (!regmap_read(usbc->regmap, USBC_REG_CC_STATUS0, &cc0)) {
+@@ -931,75 +974,113 @@
+ 		cc_stat = CCSTAT_NONE;
+ 	}
+ 
+-	if (!usbc->pd_active && usbc->srccap_tries < 12 &&
+-	    !regmap_read(usbc->regmap, USBC_REG_PD_STATUS1, &pd1) &&
+-	    !regmap_read(usbc->regmap, USBC_REG_BC_STATUS, &bc) &&
+-	    (bc & BC_STATUS_VBUSDET) && (pd1 & BIT(6))) {
++	if (regmap_read(usbc->regmap, USBC_REG_PD_STATUS1, &pd1) ||
++	    regmap_read(usbc->regmap, USBC_REG_BC_STATUS, &bc))
++		goto reschedule;
++
++	sink = (cc_stat == CCSTAT_SINK);
++	source = (cc_stat == CCSTAT_SOURCE);
++	ext_vbus = !!(bc & BC_STATUS_VBUSDET);
++	data_dfp = !!(pd1 & PD_STATUS1_DATAROLE);
++
++	/* Source capabilities are read through a firmware opcode and only
++	 * become valid after the PD engine has processed Source_Capabilities
++	 * as a sink.  Retry while sinking and VBUS is present; successful
++	 * negotiation sets pd_active and stops the polling.
++	 */
++	if (sink && ext_vbus && !usbc->pd_active && usbc->srccap_tries < 20) {
+ 		usbc->srccap_tries++;
+ 		max77705_usbc_check_srccap(usbc);
+-		if (usbc->pd_active) {
+-			usbc->vbus_suppressed = true;
+-			max77705_usbc_set_vbus(usbc, false);
+-			if (usbc->pd_ua > 0)
+-				max77705_usbc_set_input_limit(usbc, usbc->pd_ua);
+-		}
++		if (usbc->pd_active)
++			max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
+ 	}
+ 
+-	if (!regmap_read(usbc->regmap, USBC_REG_PD_STATUS1, &pd1) &&
+-	    !regmap_read(usbc->regmap, USBC_REG_BC_STATUS, &bc)) {
+-		bool can_vdm = (cc_stat == CCSTAT_DFP) ||
+-			       (cc_stat == CCSTAT_UFP &&
+-				((bc & BC_STATUS_VBUSDET) || (pd1 & BIT(6))));
+-
+-		if (cc_stat == CCSTAT_DFP && (bc & BC_STATUS_VBUSDET)) {
+-			if (!usbc->vbus_suppressed || usbc->vbus_enabled) {
+-				usbc->vbus_suppressed = true;
+-				max77705_usbc_set_vbus(usbc, false);
+-				if (usbc->port)
+-					typec_set_pwr_role(usbc->port, TYPEC_SINK);
+-				max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
+-			}
+-		}
++	/* If a previous PDO selection did not complete with PS_RDY, retry it
++	 * a few times while the sink contract is still missing.
++	 */
++	if (sink && usbc->pd_active && !usbc->pd_ps_rdy && usbc->pdo_idx &&
++	    usbc->pdo_req_tries < 3 &&
++	    time_after(jiffies, usbc->pdo_req_jiffies + msecs_to_jiffies(1000))) {
++		u8 mode = usbc->pdo_idx;
++		u8 req_res = 0;
++		int ret;
+ 
+-		if (can_vdm && (pd1 & PD_STATUS1_DATAROLE)) {
+-			if (!usbc->dp_id_sent && !usbc->dp_svid) {
+-				usbc->dp_id_sent = true;
+-				max77705_usbc_vdm_send_discover_id(usbc);
+-			} else if (usbc->dp_id_sent && !usbc->dp_id_retried &&
+-				   !usbc->dp_svid && !usbc->dp_mux_enabled &&
+-				   (!usbc->pd_active_jiffies ||
+-				    time_after(jiffies, usbc->pd_active_jiffies + msecs_to_jiffies(1500)))) {
+-				usbc->dp_id_retried = true;
+-				dev_info(usbc->dev, "Retrying VDM DISCOVER_ID\n");
+-				max77705_usbc_vdm_send_discover_id(usbc);
+-			}
+-		} else if (usbc->pd_active && !(pd1 & PD_STATUS1_DATAROLE) &&
+-			   !usbc->dr_swap_tried && !usbc->dp_svid &&
+-			   usbc->pd_active_jiffies &&
+-			   time_after(jiffies, usbc->pd_active_jiffies + msecs_to_jiffies(600))) {
+-			u8 mode = SWAP_REQ_DR_SWAP;
+-			u8 reply = 0;
++		usbc->pdo_req_tries++;
++		usbc->pdo_req_jiffies = jiffies;
++		ret = max77705_usbc_cmd(usbc, OPCODE_SRCCAP_REQUEST, &mode, 1,
++					&req_res, 1);
++		dev_info(usbc->dev,
++			 "PD retry PDO%u request -> %d (0x%02x)\n",
++			 usbc->pdo_idx, ret, req_res);
++	}
+ 
+-			usbc->dr_swap_tried = true;
+-			dev_info(usbc->dev,
+-				 "PD active as UFP (CC0=0x%02x PD1=0x%02x), requesting DR_SWAP\n",
+-				 cc0, pd1);
+-			max77705_usbc_cmd(usbc, OPCODE_SWAP_REQUEST, &mode, 1, &reply, 1);
+-			dev_info(usbc->dev, "DR_SWAP reply -> 0x%02x\n", reply);
+-			max77705_usbc_drain_irqs(usbc);
++	if (usbc->pd_active && sink)
++		max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
++
++	/* As a UFP (data role) we cannot discover DisplayPort altmode.  After
++	 * a PD contract, request DR_SWAP once to become the DFP/host.
++	 */
++	if (usbc->pd_active && !data_dfp && !usbc->dr_swap_tried &&
++	    !usbc->dp_svid && usbc->pd_active_jiffies &&
++	    time_after(jiffies, usbc->pd_active_jiffies + msecs_to_jiffies(600))) {
++		u8 mode = SWAP_REQ_DR_SWAP;
++		u8 reply = 0;
++
++		usbc->dr_swap_tried = true;
++		dev_info(usbc->dev,
++			 "PD active as UFP (CC0=0x%02x PD1=0x%02x), requesting DR_SWAP\n",
++			 cc0, pd1);
++		max77705_usbc_cmd(usbc, OPCODE_SWAP_REQUEST, &mode, 1, &reply, 1);
++		dev_info(usbc->dev, "DR_SWAP reply -> 0x%02x\n", reply);
++		max77705_usbc_drain_irqs(usbc);
++	}
++
++	/* Discover DisplayPort altmode from the DFP side.  Retry a few times
++	 * if the first VDM request was lost while the partner was busy.
++	 */
++	if (data_dfp && !usbc->dp_svid &&
++	    (source || ext_vbus || usbc->pd_active)) {
++		if (!usbc->dp_id_sent) {
++			usbc->dp_id_sent = true;
++			usbc->dp_id_tries = 1;
++			usbc->dp_id_jiffies = jiffies;
++			max77705_usbc_vdm_send_discover_id(usbc);
++		} else if (usbc->dp_id_tries < 3 &&
++			   time_after(jiffies, usbc->dp_id_jiffies +
++				      msecs_to_jiffies(1500))) {
++			usbc->dp_id_tries++;
++			usbc->dp_id_jiffies = jiffies;
++			dev_info(usbc->dev, "Retrying VDM DISCOVER_ID (%u/3)\n",
++				 usbc->dp_id_tries);
++			max77705_usbc_vdm_send_discover_id(usbc);
+ 		}
+ 	}
+ 
+-	if (usbc->dp_hpd && !usbc->pd_active && !usbc->src_swap_tried) {
+-		u8 mode = SWAP_REQ_PR_SWAP; /* PR_SWAP (Source -> Sink) */
++	/* DP is up while we are still sourcing power: request one PR_SWAP so
++	 * the powered dock/charger becomes the source and we start charging.
++	 * A dock that already requested the swap itself will complete it
++	 * through the PD event path; never issue this while already sinking.
++	 */
++	if (source && usbc->dp_hpd && !usbc->pd_active &&
++	    !usbc->pwr_sink_pending &&
++	    (usbc->src_swap_tries < 3) &&
++	    (!usbc->src_swap_jiffies ||
++	     time_after(jiffies, usbc->src_swap_jiffies + msecs_to_jiffies(1500)))) {
++		u8 mode = SWAP_REQ_PR_SWAP; /* PR_SWAP power role swap */
+ 		u8 reply = 0;
+ 
++		usbc->src_swap_tries++;
++		usbc->src_swap_jiffies = jiffies;
+ 		usbc->src_swap_tried = true;
+-		dev_info(usbc->dev, "DP active without PD sink, requesting PR_SWAP (0x02)\n");
++		dev_info(usbc->dev,
++			 "DP active without PD sink (CC0=0x%02x), requesting PR_SWAP (0x02)\n",
++			 cc0);
+ 		max77705_usbc_cmd(usbc, OPCODE_SWAP_REQUEST, &mode, 1, &reply, 1);
+ 		dev_info(usbc->dev, "PR_SWAP (0x02) reply -> 0x%02x\n", reply);
++		max77705_usbc_drain_irqs(usbc);
+ 	}
+ 
++reschedule:
+ 	queue_delayed_work(usbc->wq, &usbc->host_poll_work,
+ 			   msecs_to_jiffies(500));
+ out_unlock:
+@@ -1051,12 +1132,12 @@
+ 	    regmap_read(usbc->regmap, USBC_REG_BC_STATUS, &bc))
+ 		goto out_unlock;
+ 
+-	if (FIELD_GET(CC_STATUS0_CCSTAT, cc0) != CCSTAT_UFP ||
++	if (FIELD_GET(CC_STATUS0_CCSTAT, cc0) != CCSTAT_SINK ||
+ 	    (bc & BC_STATUS_VBUSDET))
+ 		goto out_unlock;
+ 
+ 	usbc->pr_swap_tried = true;
+-	dev_info(usbc->dev, "UFP without VBUS (CC0=0x%02x), requesting PR_SWAP\n",
++	dev_info(usbc->dev, "Sink without VBUS (CC0=0x%02x), requesting manual role swap\n",
+ 		 cc0);
+ 	max77705_usbc_cmd(usbc, OPCODE_SWAP_REQUEST, &mode, 1, &reply, 1);
+ 	dev_info(usbc->dev, "PR_SWAP reply -> 0x%02x\n", reply);
+@@ -1285,8 +1366,13 @@
+ 			cap_ua = max(500000, cap_ua - 150000);
+ 		usbc->pd_mv = best_mv;
+ 		usbc->pd_ua = (cap_ua / 25000) * 25000;
+-		if (!usbc->pd_active)
++		usbc->pdo_idx = best_idx;
++		usbc->pdo_req_jiffies = jiffies;
++		if (!usbc->pd_active) {
+ 			usbc->pd_active_jiffies = jiffies;
++			usbc->pdo_req_tries = 0;
++			usbc->pd_ps_rdy = false;
++		}
+ 		usbc->pd_active = true;
+ 		if (best_idx != sel) {
+ 			ret = max77705_usbc_cmd(usbc,
+@@ -1302,6 +1388,19 @@
+ 	}
+ }
+ 
++static void max77705_usbc_clear_pd_contract(struct max77705_usbc *usbc)
++{
++	usbc->pd_active = false;
++	usbc->pd_ps_rdy = false;
++	usbc->pd_active_jiffies = 0;
++	usbc->pd_mv = 0;
++	usbc->pd_ua = 0;
++	usbc->pdo_idx = 0;
++	usbc->pdo_req_tries = 0;
++	usbc->pdo_req_jiffies = 0;
++	usbc->srccap_tries = 0;
++}
++
+ static void max77705_usbc_handle_pd_power(struct max77705_usbc *usbc)
+ {
+ 	unsigned int pd0 = 0, pd1 = 0;
+@@ -1312,34 +1411,108 @@
+ 	if (pd0)
+ 		dev_info(usbc->dev, "PD msg: 0x%02x (pd1=0x%02x)\n", pd0, pd1);
+ 
+-	if (pd0 == PDMSG_VBUS_OFF || pd0 == PDMSG_PRSWAP_SRCTOSWAP ||
+-	    pd0 == PDMSG_PRSWAP_SWAPTOSNK) {
++	switch (pd0) {
++	case PDMSG_PS_RDY_RECEIVED:
++		/* Sink_PD_PSRdy_received: the sink contract is now live. */
++		usbc->pd_ps_rdy = true;
+ 		usbc->vbus_suppressed = true;
+ 		max77705_usbc_set_vbus(usbc, false);
+-		dev_info(usbc->dev, "PD msg 0x%02x: OTG VBUS OFF (swap to sink)\n", pd0);
+-		return;
+-	}
+-	if (pd0 == PDMSG_VBUS_ON || pd0 == PDMSG_PRSWAP_SWAPTOSRC) {
++		if (!usbc->pd_active) {
++			usbc->srccap_tries = 0;
++			max77705_usbc_check_srccap(usbc);
++		}
++		if (usbc->pd_active && usbc->pd_ua > 0) {
++			dev_info(usbc->dev, "PD PS_RDY: %dmV limit %dmA\n",
++				 usbc->pd_mv, usbc->pd_ua / 1000);
++			max77705_usbc_set_input_limit(usbc, usbc->pd_ua);
++		}
++		break;
++	case PDMSG_SRC_CAP_RECEIVED:
++		/* As a sink the partner sent Source_Capabilities: fetch PDOs. */
++		usbc->vbus_suppressed = true;
++		max77705_usbc_set_vbus(usbc, false);
++		usbc->srccap_tries = 0;
++		max77705_usbc_check_srccap(usbc);
++		break;
++	case PDMSG_VBUS_ON:
+ 		usbc->vbus_suppressed = false;
+ 		max77705_usbc_set_vbus(usbc, true);
+ 		dev_info(usbc->dev, "PD msg 0x%02x: OTG VBUS ON\n", pd0);
+-		return;
+-	}
+-
+-	if (pd0 == PDMSG_SRC_CAP_RECEIVED) {
++		break;
++	case PDMSG_VBUS_OFF:
+ 		usbc->vbus_suppressed = true;
+ 		max77705_usbc_set_vbus(usbc, false);
+-		max77705_usbc_check_srccap(usbc);
+-	} else if (pd0 == PDMSG_PS_RDY_RECEIVED) {
++		dev_info(usbc->dev, "PD msg 0x%02x: OTG VBUS OFF\n", pd0);
++		break;
++	case PDMSG_PRSWAP_SRCTOSWAP:
++		/* We were the source; our VBUS must drop before becoming sink.
++		 * Keep DP altmode state and orientation intact. */
++		usbc->pwr_sink_pending = true;
+ 		usbc->vbus_suppressed = true;
+ 		max77705_usbc_set_vbus(usbc, false);
+-		if (!usbc->pd_active)
+-			max77705_usbc_check_srccap(usbc);
+-		if (usbc->pd_active && usbc->pd_ua > 0) {
+-			dev_info(usbc->dev, "PD PS_RDY: %dmV limit %dmA\n",
+-				 usbc->pd_mv, usbc->pd_ua / 1000);
+-			max77705_usbc_set_input_limit(usbc, usbc->pd_ua);
+-		}
++		dev_info(usbc->dev, "PRSWAP_SRCTOSWAP: OTG VBUS OFF, wait sink\n");
++		break;
++	case PDMSG_PRSWAP_SWAPTOSNK:
++		usbc->pwr_sink_pending = true;
++		usbc->vbus_suppressed = true;
++		max77705_usbc_set_vbus(usbc, false);
++		max77705_usbc_clear_pd_contract(usbc);
++		dev_info(usbc->dev, "PRSWAP_SWAPTOSNK: now sink, preserving DP\n");
++		break;
++	case PDMSG_PRSWAP_SNKTOSWAP:
++		usbc->pwr_sink_pending = false;
++		max77705_usbc_clear_pd_contract(usbc);
++		dev_info(usbc->dev, "PRSWAP_SNKTOSWAP: becoming source\n");
++		break;
++	case PDMSG_PRSWAP_SWAPTOSRC:
++		usbc->pwr_sink_pending = false;
++		max77705_usbc_clear_pd_contract(usbc);
++		usbc->vbus_suppressed = false;
++		max77705_usbc_set_vbus(usbc, true);
++		dev_info(usbc->dev, "PRSWAP_SWAPTOSRC: OTG VBUS ON\n");
++		break;
++	case PDMSG_PRSWAP_SRCTOSNK_SENT:
++		/* Source->sink swap sent; old source contract is gone and a new
++		 * sink contract will be negotiated.  Do not touch DP state. */
++		usbc->pwr_sink_pending = true;
++		max77705_usbc_clear_pd_contract(usbc);
++		break;
++	case PDMSG_PRSWAP_SNKTOSRC_SENT:
++		usbc->pwr_sink_pending = false;
++		max77705_usbc_clear_pd_contract(usbc);
++		break;
++	case PDMSG_HARDRESET_RECEIVED:
++	case PDMSG_HARDRESET_SENT:
++		/* PD hard reset tears down the contract and altmode session. */
++		dev_info(usbc->dev, "PD hard reset (%s), resetting PD/DP state\n",
++			 pd0 == PDMSG_HARDRESET_RECEIVED ? "received" : "sent");
++		if (usbc->vbus_enabled)
++			max77705_usbc_set_vbus(usbc, false);
++		max77705_usbc_clear_pd_contract(usbc);
++		usbc->dp_svid = 0;
++		usbc->dp_pin_caps = 0;
++		usbc->dp_selected_pin = 0;
++		usbc->dp_id_sent = false;
++		usbc->dp_id_retried = false;
++		usbc->dp_id_tries = 0;
++		usbc->dp_id_jiffies = 0;
++		usbc->dp_pin_sent = false;
++		usbc->dp_hpd = false;
++		max77705_usbc_set_dp(usbc, false, false);
++		queue_work(usbc->wq, &usbc->attach_work);
++		break;
++	case PDMSG_PR_SWAP_REQ_RECEIVED:
++		dev_info(usbc->dev, "PD_PR_Swap_Request_Received (partner requests PR_SWAP)\n");
++		break;
++	case PDMSG_DR_SWAP_REQ_RECEIVED:
++		dev_info(usbc->dev, "PD_DR_Swap_Request_Received\n");
++		break;
++	case PDMSG_REJECT_RECEIVED:
++	case PDMSG_NOT_SUPPORTED_RECEIVED:
++		dev_info(usbc->dev, "PD request rejected/not supported (0x%02x)\n", pd0);
++		break;
++	default:
++		break;
+ 	}
+ }
+ 

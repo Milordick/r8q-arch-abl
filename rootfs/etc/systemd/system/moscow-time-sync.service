@@ -1,0 +1,9 @@
+[Unit]
+Description=Sync system clock via NTP (Moscow timezone)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sync-moscow-time.py
+TimeoutStartSec=120

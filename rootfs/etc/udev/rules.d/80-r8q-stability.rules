@@ -1,0 +1,6 @@
+# r8q: keep I2C/GENI/UFS runtime-PM settings. Do NOT pin 3d00000.gpu or
+# 3d6a000.gmu to power/control=on: a6xx GPU recovery needs runtime suspend
+# to collapse the CX GDSC (see 80-r8q-gpu.rules). Fixed 2026-12-16.
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="9c0000.geniqup", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="980000.i2c", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="1d84000.ufshc", ATTR{auto_hibern8}="0", ATTR{clkscale_enable}="0"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically sync system clock via NTP
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=10min
+AccuracySec=1s
+Unit=moscow-time-sync.service
+
+[Install]
+WantedBy=timers.target

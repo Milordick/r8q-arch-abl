@@ -1,0 +1,9 @@
+[Unit]
+Description=Periodically save system clock for r8q boot restore
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Persistent=true
+[Install]
+WantedBy=timers.target

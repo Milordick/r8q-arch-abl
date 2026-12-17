@@ -1,0 +1,14 @@
+[Unit]
+PartOf=bluetooth.service
+Description=r8q: configure QCA6390 Bluetooth public address and power on
+After=bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/r8q-bt-config.sh
+RemainAfterExit=yes
+TimeoutStartSec=35
+
+[Install]
+WantedBy=multi-user.target bluetooth.target

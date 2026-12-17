@@ -1,0 +1,14 @@
+[Unit]
+Description=Restore system clock from saved timestamp (r8q RTC is read-only 1970)
+DefaultDependencies=no
+After=local-fs.target systemd-remount-fs.service
+Before=sysinit.target time-sync.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/r8q-clock-restore.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

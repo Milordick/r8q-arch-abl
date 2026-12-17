@@ -1,0 +1,3622 @@
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-common.dtsi b/arch/arm64/boot/dts/qcom/sm8250-samsung-common.dtsi
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-common.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-common.dtsi
+@@ -257,6 +257,13 @@
+ 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+ 		};
+ 
++		vreg_l18a_0p9: ldo18 {
++			regulator-name = "vreg_l18a_0p9";
++			regulator-min-microvolt = <800000>;
++			regulator-max-microvolt = <920000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
+ 		vreg_l17a_3p0: ldo17 {
+ 			regulator-name = "vreg_l17a_3p0";
+ 			regulator-min-microvolt = <2496000>;
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-r8q.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-r8q.dts
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-r8q.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-r8q.dts
+@@ -354,6 +354,58 @@
+ 		monitored-battery = <&battery>;
+ 		interrupt-parent = <&max77705>;
+ 		interrupts = <0>;
++
++		regulators {
++			max77705_otg_vbus: otg-vbus {
++				regulator-name = "max77705-otg-vbus";
++				regulator-min-microvolt = <5000000>;
++				regulator-max-microvolt = <5000000>;
++			};
++		};
++	};
++
++	usbc@25 {
++		compatible = "maxim,max77705-usbc";
++		reg = <0x25>;
++		interrupt-parent = <&max77705>;
++		interrupts = <3>;
++		vbus-supply = <&max77705_otg_vbus>;
++		usb-role-switch;
++		orientation-switch;
++		mode-switch;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				max77705_usbc_hs_in: endpoint {
++					remote-endpoint = <&usb_1_dwc3_hs_out>;
++				};
++			};
++
++			port@1 {
++				reg = <1>;
++				max77705_usbc_ss_in: endpoint {
++					remote-endpoint = <&usb_1_qmpphy_out>;
++				};
++			};
++
++			port@2 {
++				reg = <2>;
++				max77705_usbc_dp_in: endpoint {
++					remote-endpoint = <&mdss_dp_out>;
++				};
++			};
++
++			port@3 {
++				reg = <3>;
++				max77705_usbc_sbu_in: endpoint {
++					remote-endpoint = <&dp_sbu_mux_ep>;
++				};
++			};
++		};
+ 	};
+ 
+ 	fuel-gauge@36 {
+@@ -1120,3 +1172,98 @@
+ 		};
+ 	};
+ };
++
++
++/ {
++	dp_sbu_mux: sbu-mux {
++		compatible = "gpio-sbu-mux";
++		enable-gpios = <&tlmm 10 GPIO_ACTIVE_LOW>;
++		select-gpios = <&tlmm 47 GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&dp_sbu_mux_default>;
++		mode-switch;
++		orientation-switch;
++
++		port {
++			dp_sbu_mux_ep: endpoint {
++				remote-endpoint = <&max77705_usbc_sbu_in>;
++			};
++		};
++	};
++};
++
++&tlmm {
++	dp_sbu_mux_default: dp-sbu-mux-default-state {
++		pins = "gpio10", "gpio47";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++	};
++};
++
++&usb_1_dwc3 {
++	dr_mode = "otg";
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++};
++
++&usb_1_dwc3_hs_out {
++	remote-endpoint = <&max77705_usbc_hs_in>;
++};
++
++&usb_1_qmpphy {
++	vdda-phy-supply = <&vreg_l18a_0p9>;
++	vdda-pll-supply = <&vreg_l9a_1p2>;
++	mode-switch;
++	orientation-switch;
++	status = "okay";
++};
++
++&usb_1_qmpphy_out {
++	remote-endpoint = <&max77705_usbc_ss_in>;
++};
++
++&mdss_dp {
++	status = "okay";
++};
++
++&mdss_dp_out {
++	data-lanes = <0 1>;
++	link-frequencies = /bits/ 64 <1620000000 2700000000 5400000000>;
++	remote-endpoint = <&max77705_usbc_dp_in>;
++};
++
++/* Venus: Samsung-signed firmware, PIL carveout at 0x8d900000 (common dtsi) */
++&venus {
++	status = "okay";
++	firmware-name = "qcom/sm8250/Samsung/r8q/venus.mbn";
++};
++
++/*
++ * FastRPC ADSP remote heap is assigned to the DSP via SCM (LPASS/ADSP_HEAP,
++ * no HLOS access); Linux must never map or allocate it. Keep reusable's CMA
++ * pages out of the Linux page allocator: reusable -> no-map.
++ */
++&adsp_rpc_remote_heap_mem {
++	/delete-property/ reusable;
++	no-map;
++};
++
++/*
++ * Reserve the two gaps left by the mainline r8q layout that are part of
++ * Samsung's stock reserved-memory map (stock pil_cdsp/pil_slpi tail and
++ * stock cdsp_secure_heap tail). They must never be reachable as System RAM
++ * from Linux if TZ/XPU still owns or guards those stock carveout ranges.
++ */
++/ {
++	reserved-memory {
++		stock_cdsp_slpi_hole@88400000 {
++			reg = <0x0 0x88400000 0x0 0xe00000>;
++			no-map;
++		};
++		stock_cdsp_heap_hole@9031c000 {
++			reg = <0x0 0x9031c000 0x0 0xe4000>;
++			no-map;
++		};
++	};
++};
+diff --git a/drivers/clk/qcom/dispcc-sm8250.c b/drivers/clk/qcom/dispcc-sm8250.c
+--- a/drivers/clk/qcom/dispcc-sm8250.c
++++ b/drivers/clk/qcom/dispcc-sm8250.c
+@@ -564,7 +564,7 @@
+ 		.parent_data = disp_cc_parent_data_5,
+ 		.num_parents = ARRAY_SIZE(disp_cc_parent_data_5),
+ 		.flags = CLK_SET_RATE_PARENT,
+-		.ops = &clk_rcg2_shared_ops,
++		.ops = &clk_rcg2_shared_no_init_park_ops,
+ 	},
+ };
+ 
+diff --git a/drivers/firmware/cirrus/cs_dsp.c b/drivers/firmware/cirrus/cs_dsp.c
+--- a/drivers/firmware/cirrus/cs_dsp.c
++++ b/drivers/firmware/cirrus/cs_dsp.c
+@@ -3780,7 +3780,7 @@
+ 
+ 		ret = cs_dsp_coeff_write_ctrl(wseq->ctl, op_end->offset / sizeof(u32),
+ 					      &op_end->data, sizeof(u32));
+-		if (ret < 0)
++		if (ret)
+ 			goto op_new_free;
+ 
+ 		list_add_tail(&op_new->list, &op_end->list);
+@@ -3788,7 +3788,7 @@
+ 
+ 	ret = cs_dsp_coeff_write_ctrl(wseq->ctl, op_new->offset / sizeof(u32),
+ 				      words, new_op_size);
+-	if (ret < 0)
++	if (ret)
+ 		goto op_new_free;
+ 
+ 	return 0;
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+@@ -166,6 +166,14 @@
+ 
+ 	gpu_freq = dev_pm_opp_get_freq(opp);
+ 
++	/*
++	 * Userspace (udev) may write devfreq max_freq as soon as the devfreq
++	 * device is registered, before a6xx_gmu_init() has built the OPP/freq
++	 * table. Do not walk the frequency table until it exists.
++	 */
++	if (gmu->nr_gpu_freqs <= 0)
++		return;
++
+ 	if (gpu_freq == gmu->freq)
+ 		return;
+ 
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
+@@ -1517,7 +1517,15 @@
+ 		gpu_write(gpu, REG_A6XX_RBBM_SECVID_TRUST_CNTL, 0x0);
+ 		ret = 0;
+ 	} else {
+-		return ret;
++		/*
++		 * r8q: Samsung hyp rejects the a650 zap image (PAS init -> -EINVAL)
++		 * and the DT carveout is not usable; fall back to the no-zap path
++		 * (SECVID_TRUST_CNTL=0) like the 7.3.5 r8q_zap_secvid patch.
++		 */
++		dev_warn_once(gpu->dev->dev,
++			"r8q: zap auth failed (%d) - skipping secure-mode setup, assuming XBL left GPU non-secure\n",
++			ret);
++		ret = 0;
+ 	}
+ 
+ out:
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.c b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
+--- a/drivers/gpu/drm/msm/adreno/adreno_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
+@@ -28,6 +28,15 @@
+ 
+ static bool zap_available = true;
+ 
++/* r8q: load the zap into a DMA-allocated buffer instead of the DT carveout.
++ * Samsung's TZ hard-resets the SoC during PAS mem_setup/auth when the image
++ * sits in the DT reserved region (0x8681a000 next to the TZ/hyp carveout).
++ * Stock kgsl-hyp uses pil-tz-generic with dynamically allocated RAM.
++ */
++static bool r8q_zap_dyn;
++MODULE_PARM_DESC(r8q_zap_dyn, "r8q: load zap shader via dma_alloc instead of the DT memory-region");
++module_param(r8q_zap_dyn, bool, 0600);
++
+ static int zap_shader_load_mdt(struct msm_gpu *gpu, const char *fwname,
+ 		u32 pasid)
+ {
+@@ -39,6 +48,7 @@
+ 	phys_addr_t mem_phys;
+ 	ssize_t mem_size;
+ 	void *mem_region = NULL;
++	dma_addr_t dyn_dma = 0;
+ 	int ret;
+ 
+ 	if (!IS_ENABLED(CONFIG_ARCH_QCOM)) {
+@@ -58,12 +68,16 @@
+ 		return -EPROBE_DEFER;
+ 	}
+ 
+-	ret = of_reserved_mem_region_to_resource(np, 0, &r);
+-	if (ret) {
+-		zap_available = false;
+-		return ret;
++	if (r8q_zap_dyn) {
++		mem_phys = 0;	/* allocated after mem_size is known */
++	} else {
++		ret = of_reserved_mem_region_to_resource(np, 0, &r);
++		if (ret) {
++			zap_available = false;
++			return ret;
++		}
++		mem_phys = r.start;
+ 	}
+-	mem_phys = r.start;
+ 
+ 	/*
+ 	 * Check for a firmware-name property.  This is the new scheme
+@@ -114,18 +128,30 @@
+ 		goto out;
+ 	}
+ 
+-	if (mem_size > resource_size(&r)) {
+-		DRM_DEV_ERROR(dev,
+-			"memory region is too small to load the MDT\n");
+-		ret = -E2BIG;
+-		goto out;
+-	}
+-
+-	/* Allocate memory for the firmware image */
+-	mem_region = memremap(mem_phys, mem_size,  MEMREMAP_WC);
+-	if (!mem_region) {
+-		ret = -ENOMEM;
+-		goto out;
++	if (r8q_zap_dyn) {
++		mem_region = dma_alloc_coherent(dev, PAGE_ALIGN(mem_size),
++						&dyn_dma, GFP_KERNEL);
++		if (!mem_region) {
++			ret = -ENOMEM;
++			goto out;
++		}
++		mem_phys = dyn_dma;
++		DRM_DEV_INFO(dev, "r8q: zap region dma_alloc'd at %pa (%zd bytes)\n",
++			     &mem_phys, mem_size);
++	} else {
++		if (mem_size > resource_size(&r)) {
++			DRM_DEV_ERROR(dev,
++				"memory region is too small to load the MDT\n");
++			ret = -E2BIG;
++			goto out;
++		}
++
++		/* Allocate memory for the firmware image */
++		mem_region = memremap(mem_phys, mem_size,  MEMREMAP_WC);
++		if (!mem_region) {
++			ret = -ENOMEM;
++			goto out;
++		}
+ 	}
+ 
+ 	/*
+@@ -165,7 +191,9 @@
+ 		DRM_DEV_ERROR(dev, "Unable to authorize the image\n");
+ 
+ out:
+-	if (mem_region)
++	/* r8q_zap_dyn: deliberately never freed - after a successful auth the
++	 * region is owned by the secure world (loaded once per boot anyway). */
++	if (mem_region && !r8q_zap_dyn)
+ 		memunmap(mem_region);
+ 
+ 	release_firmware(fw);
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+@@ -1423,7 +1423,8 @@
+ 	else
+ 		topology.num_lm = 1;
+ 
+-	if (crtc_state->ctm || crtc_state->gamma_lut)
++	if (crtc_state->ctm || crtc_state->gamma_lut ||
++	    (!topology.cwb_enabled && dpu_kms->catalog->dspp_count >= 4))
+ 		topology.num_dspp = topology.num_lm;
+ 
+ 	return topology;
+@@ -1516,6 +1517,17 @@
+ 	    (!clone_mode_requested && clone_mode_enabled))
+ 		new_crtc_state->mode_changed = true;
+ 
++	{
++		struct dpu_crtc_state *old_cstate =
++			to_dpu_crtc_state(old_crtc_state);
++
++		if (new_crtc_state->enable &&
++		    new_crtc_state->color_mgmt_changed &&
++		    (new_crtc_state->ctm || new_crtc_state->gamma_lut) &&
++		    (!old_cstate->num_mixers || !old_cstate->mixers[0].hw_dspp))
++			new_crtc_state->mode_changed = true;
++	}
++
+ 	return 0;
+ }
+ 
+@@ -1534,9 +1546,15 @@
+ 
+ 	bool needs_dirtyfb = dpu_crtc_needs_dirtyfb(crtc_state);
+ 
+-	/* don't reallocate resources if only ACTIVE has beeen changed */
++	/*
++	 * Don't reallocate resources if only ACTIVE changed, and skip
++	 * reallocation on color_mgmt_changed when DSPPs are already assigned
++	 * so CTL/LM/PP assignments cannot drift from dpu_encoder.
++	 */
+ 	if (crtc_state->mode_changed || crtc_state->connectors_changed ||
+-	    crtc_state->color_mgmt_changed) {
++	    (crtc_state->color_mgmt_changed &&
++	     (crtc_state->ctm || crtc_state->gamma_lut) &&
++	     (!cstate->num_mixers || !cstate->mixers[0].hw_dspp))) {
+ 		rc = dpu_crtc_assign_resources(crtc, crtc_state);
+ 		if (rc < 0)
+ 			return rc;
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
+@@ -535,9 +535,22 @@
+ 	struct dpu_hw_ctl *hw_ctl = phys_enc->hw_ctl;
+ 	int ret;
+ 
+-	if (!hw_ctl)
++	if (!hw_ctl || phys_enc->enable_state == DPU_ENC_DISABLED)
+ 		return 0;
+ 
++	/*
++	 * Active CTL_FLUSH on SM8250 video mode can clear before VSYNC; wait for
++	 * the VSYNC IRQ to drop pending_kickoff_cnt before cleanup_planes
++	 * unmaps the previous scanout framebuffer.
++	 */
++	ret = dpu_encoder_phys_vid_wait_for_tx_complete(phys_enc);
++	if (ret == -ETIMEDOUT) {
++		atomic_set(&phys_enc->pending_kickoff_cnt, 0);
++		return ret;
++	}
++	if (ret && ret != -EWOULDBLOCK)
++		return ret;
++
+ 	ret = wait_event_timeout(phys_enc->pending_kickoff_wq,
+ 		(hw_ctl->ops.get_flush_register(hw_ctl) == 0),
+ 		msecs_to_jiffies(50));
+@@ -546,6 +559,9 @@
+ 		return -ETIMEDOUT;
+ 	}
+ 
++	/* Allow in-flight VBIF/AXI bursts on old scanout FBs to drain before cleanup_planes unmaps IOVA. */
++	usleep_range(250, 350);
++
+ 	return 0;
+ }
+ 
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -2179,7 +2179,16 @@
+ 	 * mdp clock need to be enabled to receive dsi interrupt
+ 	 */
+ 	pm_runtime_get_sync(&msm_host->pdev->dev);
+-	cfg_hnd->ops->link_clk_set_rate(msm_host);
++	/*
++	 * While the host is powered on, the link clocks already run at the rates
++	 * for the current mode. Setting them again is not a no-op: the requested
++	 * pixel clock is generally not exactly achievable, so clk_set_rate()
++	 * reprograms the DSI PLL for every single command. In command mode that
++	 * happens between frames and corrupts the next frame transfer (HS FIFO
++	 * underflow, DPU frame done timeouts, garbage on DSC panels).
++	 */
++	if (!msm_host->power_on)
++		cfg_hnd->ops->link_clk_set_rate(msm_host);
+ 	cfg_hnd->ops->link_clk_enable(msm_host);
+ 
+ 	/* TODO: vote for bus bandwidth */
+diff --git a/drivers/gpu/drm/msm/msm_gem_vma.c b/drivers/gpu/drm/msm/msm_gem_vma.c
+--- a/drivers/gpu/drm/msm/msm_gem_vma.c
++++ b/drivers/gpu/drm/msm/msm_gem_vma.c
+@@ -386,10 +386,19 @@
+ 		return ERR_PTR(-ENOMEM);
+ 
+ 	if (vm->managed) {
++		u64 alloc_size = obj->size;
++
+ 		BUG_ON(offset != 0);
+ 		BUG_ON(!obj);  /* NULL mappings not valid for kernel managed VM */
++		/*
++		 * Reserve an extra trailing page for display IOMMUs so they
++		 * can map a read-only guard page for SSPP/cursor end-of-surface
++		 * overfetch without breaking fixed-range GPU/GMU allocations.
++		 */
++		if (vm->mmu && vm->mmu->guard_page)
++			alloc_size += MSM_DISP_GUARD_SIZE;
+ 		ret = drm_mm_insert_node_in_range(&vm->mm, &vma->node,
+-						obj->size, PAGE_SIZE, 0,
++						alloc_size, PAGE_SIZE, 0,
+ 						range_start, range_end, 0);
+ 
+ 		if (ret)
+diff --git a/drivers/gpu/drm/msm/msm_iommu.c b/drivers/gpu/drm/msm/msm_iommu.c
+--- a/drivers/gpu/drm/msm/msm_iommu.c
++++ b/drivers/gpu/drm/msm/msm_iommu.c
+@@ -28,6 +28,7 @@
+ 	struct mutex init_lock;  /* protects pagetables counter and prr_page */
+ 	int pagetables;
+ 	struct page *prr_page;
++	struct page *guard_page;
+ 
+ 	struct kmem_cache *pt_cache;
+ };
+@@ -721,10 +722,56 @@
+ {
+ 	struct msm_iommu *iommu = to_msm_iommu(mmu);
+ 	iommu_domain_free(iommu->domain);
++	if (iommu->guard_page)
++		__free_page(iommu->guard_page);
+ 	kmem_cache_destroy(iommu->pt_cache);
+ 	kfree(iommu);
+ }
+ 
++static int msm_iommu_disp_map(struct msm_mmu *mmu, uint64_t iova,
++			      struct sg_table *sgt, size_t off, size_t len,
++			      int prot)
++{
++	struct msm_iommu *iommu = to_msm_iommu(mmu);
++	phys_addr_t guard_phys;
++	uint64_t guard_iova;
++	size_t g_off;
++	int ret;
++
++	ret = msm_iommu_map(mmu, iova, sgt, off, len, prot);
++	if (ret || !iommu->guard_page)
++		return ret;
++
++	guard_phys = page_to_phys(iommu->guard_page);
++	guard_iova = iova + len;
++	if (guard_iova & BIT_ULL(48))
++		guard_iova |= GENMASK_ULL(63, 49);
++
++	for (g_off = 0; g_off < MSM_DISP_GUARD_SIZE; g_off += PAGE_SIZE) {
++		ret = iommu_map(iommu->domain, guard_iova + g_off,
++				guard_phys, PAGE_SIZE, IOMMU_READ, GFP_KERNEL);
++		if (ret) {
++			if (g_off)
++				msm_iommu_unmap(mmu, iova + len, g_off);
++			msm_iommu_unmap(mmu, iova, len);
++			return ret;
++		}
++	}
++
++	return 0;
++}
++
++static int msm_iommu_disp_unmap(struct msm_mmu *mmu, uint64_t iova, size_t len)
++{
++	struct msm_iommu *iommu = to_msm_iommu(mmu);
++
++	msm_iommu_unmap(mmu, iova, len);
++	if (iommu->guard_page)
++		msm_iommu_unmap(mmu, iova + len, MSM_DISP_GUARD_SIZE);
++
++	return 0;
++}
++
+ static const struct msm_mmu_funcs funcs = {
+ 		.detach = msm_iommu_detach,
+ 		.map = msm_iommu_map,
+@@ -733,6 +780,14 @@
+ 		.set_stall = msm_iommu_set_stall,
+ };
+ 
++static const struct msm_mmu_funcs disp_funcs = {
++		.detach = msm_iommu_detach,
++		.map = msm_iommu_disp_map,
++		.unmap = msm_iommu_disp_unmap,
++		.destroy = msm_iommu_destroy,
++		.set_stall = msm_iommu_set_stall,
++};
++
+ struct msm_mmu *msm_iommu_new(struct device *dev, unsigned long quirks)
+ {
+ 	struct iommu_domain *domain;
+@@ -792,6 +847,11 @@
+ 		return mmu;
+ 
+ 	iommu = to_msm_iommu(mmu);
++	iommu->guard_page = alloc_page(GFP_KERNEL | __GFP_ZERO);
++	if (iommu->guard_page) {
++		iommu->base.funcs = &disp_funcs;
++		iommu->base.guard_page = true;
++	}
+ 	iommu_set_fault_handler(iommu->domain, msm_disp_fault_handler, iommu);
+ 
+ 	return mmu;
+diff --git a/drivers/gpu/drm/msm/msm_mmu.h b/drivers/gpu/drm/msm/msm_mmu.h
+--- a/drivers/gpu/drm/msm/msm_mmu.h
++++ b/drivers/gpu/drm/msm/msm_mmu.h
+@@ -50,12 +50,15 @@
+ 	void **pages;
+ };
+ 
++#define MSM_DISP_GUARD_SIZE (16 * PAGE_SIZE)
++
+ struct msm_mmu {
+ 	const struct msm_mmu_funcs *funcs;
+ 	struct device *dev;
+ 	int (*handler)(void *arg, unsigned long iova, int flags, void *data);
+ 	void *arg;
+ 	enum msm_mmu_type type;
++	bool guard_page;
+ 
+ 	/**
+ 	 * @prealloc: pre-allocated pages for pgtable
+diff --git a/drivers/media/platform/qcom/iris/iris_core.c b/drivers/media/platform/qcom/iris/iris_core.c
+--- a/drivers/media/platform/qcom/iris/iris_core.c
++++ b/drivers/media/platform/qcom/iris/iris_core.c
+@@ -18,13 +18,15 @@
+ 
+ 	mutex_lock(&core->lock);
+ 	if (core->state != IRIS_CORE_DEINIT) {
++		core->state = IRIS_CORE_DEINIT;
+ 		iris_fw_unload(core);
++		mutex_unlock(&core->lock);
+ 
+ 		if (!ret)
+ 			iris_vpu_power_off(core);
+ 
++		mutex_lock(&core->lock);
+ 		iris_hfi_queues_deinit(core);
+-		core->state = IRIS_CORE_DEINIT;
+ 	}
+ 	mutex_unlock(&core->lock);
+ 
+diff --git a/drivers/media/platform/qcom/iris/iris_core.h b/drivers/media/platform/qcom/iris/iris_core.h
+--- a/drivers/media/platform/qcom/iris/iris_core.h
++++ b/drivers/media/platform/qcom/iris/iris_core.h
+@@ -7,6 +7,7 @@
+ #define __IRIS_CORE_H__
+ 
+ #include <linux/types.h>
++#include <linux/dma-mapping.h>
+ #include <linux/pm_domain.h>
+ #include <media/v4l2-device.h>
+ 
+@@ -25,6 +26,9 @@
+ #define IRIS_FW_VERSION_LENGTH		128
+ #define IFACEQ_CORE_PKT_SIZE		(1024 * 4)
+ 
++#define IRIS_NP_RESERVE_IOVA_START	0x0
++#define IRIS_NP_RESERVE_IOVA_SIZE	0x25800000
++
+ enum domain_type {
+ 	ENCODER	= BIT(0),
+ 	DECODER	= BIT(1),
+@@ -77,6 +81,7 @@
+  * @instances: a list_head of all instances
+  * @inst_fw_caps_dec: an array of supported instance capabilities by decoder
+  * @inst_fw_caps_enc: an array of supported instance capabilities by encoder
++ * @iova_state: a pointer to an array of dma_iova_state entries reserved for restricted IOVA region
+  */
+ 
+ struct iris_core {
+@@ -105,8 +110,10 @@
+ 	enum iris_core_state			state;
+ 	dma_addr_t				iface_q_table_daddr;
+ 	dma_addr_t				sfr_daddr;
++	dma_addr_t				eos_daddr;
+ 	void					*iface_q_table_vaddr;
+ 	void					*sfr_vaddr;
++	void					*eos_vaddr;
+ 	struct iris_iface_q_info		command_queue;
+ 	struct iris_iface_q_info		message_queue;
+ 	struct iris_iface_q_info		debug_queue;
+@@ -123,6 +130,7 @@
+ 	/* encoder and decoder have overlapping caps, so two different arrays are required */
+ 	struct platform_inst_fw_cap		inst_fw_caps_dec[INST_FW_CAP_MAX];
+ 	struct platform_inst_fw_cap		inst_fw_caps_enc[INST_FW_CAP_MAX];
++	struct dma_iova_state			*iova_state;
+ };
+ 
+ int iris_core_init(struct iris_core *core);
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c b/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
+@@ -459,7 +459,9 @@
+ 		ip_pkt.shdr.hdr.pkt_type = HFI_CMD_SESSION_EMPTY_BUFFER;
+ 		ip_pkt.shdr.session_id = inst->session_id;
+ 		ip_pkt.flags = HFI_BUFFERFLAG_EOS;
+-		ip_pkt.packet_buffer = 0xdeadb000;
++		ip_pkt.input_tag = 0xdeadb000;
++		ip_pkt.alloc_len = inst->core->eos_daddr ? SZ_4K : 0;
++		ip_pkt.packet_buffer = inst->core->eos_daddr;
+ 
+ 		return iris_hfi_queue_cmd_write(inst->core, &ip_pkt, ip_pkt.shdr.hdr.size);
+ 	}
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c b/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c
+@@ -220,10 +220,19 @@
+ 	struct hfi_msg_event_notify_pkt *pkt = packet;
+ 	struct iris_inst *instance;
+ 
+-	if (pkt->event_id == HFI_EVENT_SYS_ERROR)
++	if (pkt->event_id == HFI_EVENT_SYS_ERROR) {
+ 		dev_err(core->dev, "sys error (type: %x, session id:%x, data1:%x, data2:%x)\n",
+ 			pkt->event_id, pkt->shdr.session_id, pkt->event_data1,
+ 			pkt->event_data2);
++		if (core->sfr_vaddr) {
++			u32 sfr_sz = *((u32 *)core->sfr_vaddr);
++			char *sfr_msg = (char *)core->sfr_vaddr + sizeof(u32);
++
++			if (sfr_sz > sizeof(u32) && sfr_msg[0])
++				dev_err(core->dev, "SFR: %.*s\n",
++					min_t(u32, sfr_sz - sizeof(u32), 256), sfr_msg);
++		}
++	}
+ 
+ 	core->state = IRIS_CORE_ERROR;
+ 
+@@ -349,7 +358,9 @@
+ 	bool found = false;
+ 
+ 	/* EOS buffer sent via drain won't be in v4l2 buffer list */
+-	if (pkt->packet_buffer == 0xdeadb000)
++	if (pkt->packet_buffer == 0xdeadb000 || pkt->input_tag == 0xdeadb000 ||
++	    (inst->core->eos_daddr && pkt->packet_buffer == inst->core->eos_daddr) ||
++	    (!pkt->packet_buffer && !pkt->filled_len))
+ 		return;
+ 
+ 	v4l2_m2m_for_each_src_buf_safe(m2m_ctx, m2m_buffer, n) {
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_queue.c b/drivers/media/platform/qcom/iris/iris_hfi_queue.c
+--- a/drivers/media/platform/qcom/iris/iris_hfi_queue.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_queue.c
+@@ -158,7 +158,7 @@
+ 	int ret = 0;
+ 
+ 	mutex_lock(&core->lock);
+-	if (core->state != IRIS_CORE_INIT) {
++	if (core->state != IRIS_CORE_INIT && core->state != IRIS_CORE_ERROR) {
+ 		ret = -EINVAL;
+ 		goto unlock;
+ 	}
+@@ -180,7 +180,7 @@
+ 	int ret = 0;
+ 
+ 	mutex_lock(&core->lock);
+-	if (core->state != IRIS_CORE_INIT) {
++	if (core->state != IRIS_CORE_INIT && core->state != IRIS_CORE_ERROR) {
+ 		ret = -EINVAL;
+ 		goto unlock;
+ 	}
+@@ -268,6 +268,22 @@
+ 		return -ENOMEM;
+ 	}
+ 
++	core->eos_vaddr = dma_alloc_attrs(core->dev, SZ_4K,
++					  &core->eos_daddr,
++					  GFP_KERNEL, DMA_ATTR_WRITE_COMBINE);
++	if (!core->eos_vaddr) {
++		dev_err(core->dev, "eos dummy buffer alloc and map failed\n");
++		dma_free_attrs(core->dev, SFR_SIZE, core->sfr_vaddr,
++			       core->sfr_daddr, DMA_ATTR_WRITE_COMBINE);
++		core->sfr_vaddr = NULL;
++		core->sfr_daddr = 0;
++		dma_free_attrs(core->dev, queue_size, core->iface_q_table_vaddr,
++			       core->iface_q_table_daddr, DMA_ATTR_WRITE_COMBINE);
++		core->iface_q_table_vaddr = NULL;
++		return -ENOMEM;
++	}
++	memset(core->eos_vaddr, 0, SZ_4K);
++
+ 	iris_hfi_queue_init(core, IFACEQ_CMDQ_ID, &core->command_queue);
+ 	iris_hfi_queue_init(core, IFACEQ_MSGQ_ID, &core->message_queue);
+ 	iris_hfi_queue_init(core, IFACEQ_DBGQ_ID, &core->debug_queue);
+@@ -300,6 +316,13 @@
+ 	iris_hfi_queue_deinit(&core->message_queue);
+ 	iris_hfi_queue_deinit(&core->command_queue);
+ 
++	if (core->eos_vaddr) {
++		dma_free_attrs(core->dev, SZ_4K, core->eos_vaddr,
++			       core->eos_daddr, DMA_ATTR_WRITE_COMBINE);
++		core->eos_vaddr = NULL;
++		core->eos_daddr = 0;
++	}
++
+ 	dma_free_attrs(core->dev, SFR_SIZE, core->sfr_vaddr,
+ 		       core->sfr_daddr, DMA_ATTR_WRITE_COMBINE);
+ 
+diff --git a/drivers/media/platform/qcom/iris/iris_probe.c b/drivers/media/platform/qcom/iris/iris_probe.c
+--- a/drivers/media/platform/qcom/iris/iris_probe.c
++++ b/drivers/media/platform/qcom/iris/iris_probe.c
+@@ -150,6 +150,57 @@
+ 	return iris_init_resets(core);
+ }
+ 
++static void iris_unreserve_iova_region(struct device *dev, struct dma_iova_state *iova_state)
++{
++	unsigned int i;
++
++	for (i = 0; dma_iova_size(&iova_state[i]); i++)
++		dma_iova_free(dev, &iova_state[i]);
++}
++
++static int iris_reserve_iova_region(struct device *dev, struct dma_iova_state **iova_state,
++				    unsigned long start, unsigned long size)
++{
++	unsigned long dma_limit = dev->bus_dma_limit;
++	unsigned long end, rem, chunk;
++	struct dma_iova_state *state;
++	unsigned int count = 0;
++	int ret = -ENOMEM;
++
++	state = devm_kcalloc(dev, BITS_PER_TYPE(dma_addr_t) + 1, sizeof(*state), GFP_KERNEL);
++	if (!state)
++		return ret;
++
++	end = start + size;
++	rem = end - max(start, PAGE_SIZE);
++	dev->bus_dma_limit = end - 1;
++
++	while (rem) {
++		chunk = min(end & -end, (u64)1 << (fls64(rem) - 1));
++
++		if (!dma_iova_try_alloc(dev, &state[count], 0, chunk))
++			goto err_free_iova;
++
++		if (state[count].addr != end - chunk || state[count].__size != chunk)
++			goto err_free_iova;
++
++		rem -= chunk;
++		end -= chunk;
++		count++;
++	}
++
++	*iova_state = state;
++	dev->bus_dma_limit = dma_limit;
++
++	return 0;
++
++err_free_iova:
++	iris_unreserve_iova_region(dev, state);
++	dev->bus_dma_limit = dma_limit;
++
++	return ret;
++}
++
+ static int iris_register_video_device(struct iris_core *core, enum domain_type type)
+ {
+ 	struct video_device *vdev;
+@@ -207,6 +258,8 @@
+ 
+ 	v4l2_device_unregister(&core->v4l2_dev);
+ 
++	iris_unreserve_iova_region(core->dev, core->iova_state);
++
+ 	mutex_destroy(&core->lock);
+ }
+ 
+@@ -269,10 +322,15 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	ret = v4l2_device_register(dev, &core->v4l2_dev);
++	ret = iris_reserve_iova_region(dev, &core->iova_state, IRIS_NP_RESERVE_IOVA_START,
++				       IRIS_NP_RESERVE_IOVA_SIZE);
+ 	if (ret)
+ 		return ret;
+ 
++	ret = v4l2_device_register(dev, &core->v4l2_dev);
++	if (ret)
++		goto err_unresv_iova_region;
++
+ 	ret = iris_register_video_device(core, DECODER);
+ 	if (ret)
+ 		goto err_v4l2_unreg;
+@@ -306,6 +364,8 @@
+ 	video_unregister_device(core->vdev_dec);
+ err_v4l2_unreg:
+ 	v4l2_device_unregister(&core->v4l2_dev);
++err_unresv_iova_region:
++	iris_unreserve_iova_region(dev, core->iova_state);
+ 
+ 	return ret;
+ }
+diff --git a/drivers/media/platform/qcom/iris/iris_vdec.c b/drivers/media/platform/qcom/iris/iris_vdec.c
+--- a/drivers/media/platform/qcom/iris/iris_vdec.c
++++ b/drivers/media/platform/qcom/iris/iris_vdec.c
+@@ -95,16 +95,6 @@
+ 	if (i == size)
+ 		return false;
+ 
+-	if (type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
+-		if (iris_fmt_is_8bit(pixfmt) &&
+-		    inst->fw_caps[BIT_DEPTH].value == BIT_DEPTH_10)
+-			return false;
+-
+-		if (iris_fmt_is_10bit(pixfmt) &&
+-		    inst->fw_caps[BIT_DEPTH].value != BIT_DEPTH_10)
+-			return false;
+-	}
+-
+ 	return true;
+ }
+ 
+diff --git a/drivers/media/platform/qcom/iris/iris_vidc.c b/drivers/media/platform/qcom/iris/iris_vidc.c
+--- a/drivers/media/platform/qcom/iris/iris_vidc.c
++++ b/drivers/media/platform/qcom/iris/iris_vidc.c
+@@ -438,14 +438,14 @@
+ 	mbpf = NUM_MBS_PER_FRAME(fival->height, fival->width);
+ 	fps = DIV_ROUND_UP(core->iris_platform_data->max_core_mbps, mbpf);
+ 
+-	fival->type = V4L2_FRMIVAL_TYPE_STEPWISE;
++	fival->type = V4L2_FRMIVAL_TYPE_CONTINUOUS;
+ 	fival->stepwise.min.numerator = 1;
+ 	fival->stepwise.min.denominator =
+ 			min_t(u32, fps, MAXIMUM_FPS);
+ 	fival->stepwise.max.numerator = 1;
+ 	fival->stepwise.max.denominator = 1;
+ 	fival->stepwise.step.numerator = 1;
+-	fival->stepwise.step.denominator = MAXIMUM_FPS;
++	fival->stepwise.step.denominator = 1;
+ 
+ 	return 0;
+ }
+@@ -466,7 +466,7 @@
+ 		info = "enc";
+ 	}
+ 	snprintf(cap->bus_info, sizeof(cap->bus_info),
+-		 "plat:%s:%s", dev_name(core->dev), info);
++		 "platform:%s:%s", dev_name(core->dev), info);
+ 
+ 	return 0;
+ }
+diff --git a/drivers/media/platform/qcom/iris/iris_vpu_common.c b/drivers/media/platform/qcom/iris/iris_vpu_common.c
+--- a/drivers/media/platform/qcom/iris/iris_vpu_common.c
++++ b/drivers/media/platform/qcom/iris/iris_vpu_common.c
+@@ -223,21 +223,21 @@
+ void iris_vpu_power_off_hw(struct iris_core *core)
+ {
+ 	dev_pm_genpd_set_hwmode(core->pmdomain_tbl->pd_devs[IRIS_HW_POWER_DOMAIN], false);
+-	iris_disable_power_domains(core, core->pmdomain_tbl->pd_devs[IRIS_HW_POWER_DOMAIN]);
+ 	iris_disable_unprepare_clock(core, IRIS_BSE_HW_CLK);
+ 	iris_disable_unprepare_clock(core, IRIS_HW_AHB_CLK);
+ 	iris_disable_unprepare_clock(core, IRIS_HW_CLK);
++	iris_disable_power_domains(core, core->pmdomain_tbl->pd_devs[IRIS_HW_POWER_DOMAIN]);
+ }
+ 
+ void iris_vpu_power_off(struct iris_core *core)
+ {
++	if (!iris_vpu_watchdog(core, core->intr_status))
++		disable_irq(core->irq);
++
+ 	iris_opp_set_rate(core->dev, 0);
+ 	core->iris_platform_data->vpu_ops->power_off_hw(core);
+ 	core->iris_platform_data->vpu_ops->power_off_controller(core);
+ 	iris_unset_icc_bw(core);
+-
+-	if (!iris_vpu_watchdog(core, core->intr_status))
+-		disable_irq(core->irq);
+ }
+ 
+ int iris_vpu_power_on_controller(struct iris_core *core)
+@@ -311,6 +311,11 @@
+ 
+ int iris_vpu_set_hwmode(struct iris_core *core)
+ {
++	writel(CORE_BRIDGE_SW_RESET | CORE_BRIDGE_HW_RESET_DISABLE,
++	       core->reg_base + CPU_CS_AHB_BRIDGE_SYNC_RESET);
++	writel(CORE_BRIDGE_HW_RESET_DISABLE, core->reg_base + CPU_CS_AHB_BRIDGE_SYNC_RESET);
++	writel(0x0, core->reg_base + CPU_CS_AHB_BRIDGE_SYNC_RESET);
++
+ 	return dev_pm_genpd_set_hwmode(core->pmdomain_tbl->pd_devs[IRIS_HW_POWER_DOMAIN], true);
+ }
+ 
+diff --git a/drivers/net/wireless/ath/ath11k/dp.c b/drivers/net/wireless/ath/ath11k/dp.c
+--- a/drivers/net/wireless/ath/ath11k/dp.c
++++ b/drivers/net/wireless/ath/ath11k/dp.c
+@@ -313,6 +313,7 @@
+ 	case HAL_RXDMA_DIR_BUF:
+ 		break;
+ 	default:
++		ath11k_dp_srng_cleanup(ab, ring);
+ 		ath11k_warn(ab, "Not a valid ring type in dp :%d\n", type);
+ 		return -EINVAL;
+ 	}
+@@ -324,6 +325,7 @@
+ 
+ 	ret = ath11k_hal_srng_setup(ab, type, ring_num, mac_id, &params);
+ 	if (ret < 0) {
++		ath11k_dp_srng_cleanup(ab, ring);
+ 		ath11k_warn(ab, "failed to setup srng: %d ring_id %d\n",
+ 			    ret, ring_num);
+ 		return ret;
+diff --git a/drivers/power/supply/max77705_charger.c b/drivers/power/supply/max77705_charger.c
+--- a/drivers/power/supply/max77705_charger.c
++++ b/drivers/power/supply/max77705_charger.c
+@@ -17,6 +17,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/power_supply.h>
+ #include <linux/regmap.h>
++#include <linux/regulator/driver.h>
+ 
+ static const char *max77705_charger_model		= "max77705";
+ static const char *max77705_charger_manufacturer	= "Maxim Integrated";
+@@ -57,6 +58,9 @@
+ 		if (err < 0)
+ 			return IRQ_HANDLED;
+ 
++		if (regval <= 0x10)
++			break;
++
+ 		regval--;
+ 
+ 		err = regmap_field_write(chg->rfield[MAX77705_CHG_CHGIN_LIM], regval);
+@@ -201,11 +205,18 @@
+ static int max77705_get_status(struct max77705_charger_data *chg, int *val)
+ {
+ 	struct regmap *regmap = chg->regmap;
+-	unsigned int reg_data, chg_en;
++	unsigned int reg_data, chg_en, mode = MAX77705_CHG_MASK;
++	int is_online = 0;
++
++	if (!max77705_get_online(regmap, &is_online) && !is_online) {
++		*val = POWER_SUPPLY_STATUS_DISCHARGING;
++		return 0;
++	}
+ 
+ 	regmap_field_read(chg->rfield[MAX77705_CHG_EN], &chg_en);
+-	if (!chg_en) {
+-		*val = POWER_SUPPLY_CHARGE_TYPE_NONE;
++	regmap_field_read(chg->rfield[MAX77705_MODE], &mode);
++	if (!chg_en || !(mode & MAX77705_CHG_MASK)) {
++		*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
+ 		return 0;
+ 	}
+ 
+@@ -482,6 +493,19 @@
+ {
+ 	struct max77705_charger_data *chg =
+ 		container_of(work, struct max77705_charger_data, chgin_work);
++	int is_online = 0;
++
++	/* Restore normal charging mode when VBUS disappears so bypass never persists unplugged. */
++	if (!max77705_get_online(chg->regmap, &is_online) && !is_online) {
++		mutex_lock(&chg->mode_lock);
++		if (!chg->otg_enabled) {
++			regmap_field_write(chg->rfield[MAX77705_CHGPROT],
++					   MAX77705_CHGPROT_UNLOCKED);
++			regmap_field_write(chg->rfield[MAX77705_MODE],
++					   MAX77705_CHG_MASK | MAX77705_BUCK_MASK);
++		}
++		mutex_unlock(&chg->mode_lock);
++	}
+ 
+ 	power_supply_changed(chg->psy_chg);
+ }
+@@ -589,6 +613,16 @@
+ 	if (err)
+ 		goto err;
+ 
++	if (info->constant_charge_current_max_ua > 0) {
++		err = max77705_set_integer(chg, MAX77705_CHG_CC_LIM,
++					   MAX77705_CURRENT_CHGIN_MIN,
++					   MAX77705_CURRENT_CHGIN_MAX,
++					   MAX77705_CURRENT_CHG_STEP,
++					   info->constant_charge_current_max_ua);
++		if (err)
++			goto err;
++	}
++
+ 	return 0;
+ 
+ err:
+@@ -596,6 +630,71 @@
+ 
+ }
+ 
++static int max77705_otg_vbus_enable(struct regulator_dev *rdev)
++{
++	struct max77705_charger_data *chg = rdev_get_drvdata(rdev);
++	int ret;
++
++	mutex_lock(&chg->mode_lock);
++	ret = regmap_field_write(chg->rfield[MAX77705_CHG_EN], 0);
++	if (!ret)
++		ret = regmap_field_write(chg->rfield[MAX77705_MODE],
++					 MAX77705_OTG_CTRL | MAX77705_BUCK_MASK);
++	if (!ret)
++		chg->otg_enabled = true;
++	mutex_unlock(&chg->mode_lock);
++	power_supply_changed(chg->psy_chg);
++
++	return ret;
++}
++
++static int max77705_otg_vbus_disable(struct regulator_dev *rdev)
++{
++	struct max77705_charger_data *chg = rdev_get_drvdata(rdev);
++	int ret;
++
++	mutex_lock(&chg->mode_lock);
++	ret = regmap_field_write(chg->rfield[MAX77705_MODE],
++				 MAX77705_CHG_MASK | MAX77705_BUCK_MASK);
++	if (!ret)
++		ret = regmap_field_write(chg->rfield[MAX77705_CHG_EN], 1);
++	if (!ret)
++		chg->otg_enabled = false;
++	mutex_unlock(&chg->mode_lock);
++	power_supply_changed(chg->psy_chg);
++
++	return ret;
++}
++
++static int max77705_otg_vbus_is_enabled(struct regulator_dev *rdev)
++{
++	struct max77705_charger_data *chg = rdev_get_drvdata(rdev);
++	int enabled;
++
++	mutex_lock(&chg->mode_lock);
++	enabled = chg->otg_enabled;
++	mutex_unlock(&chg->mode_lock);
++
++	return enabled;
++}
++
++static const struct regulator_ops max77705_otg_vbus_ops = {
++	.enable = max77705_otg_vbus_enable,
++	.disable = max77705_otg_vbus_disable,
++	.is_enabled = max77705_otg_vbus_is_enabled,
++};
++
++static const struct regulator_desc max77705_otg_vbus_desc = {
++	.name = "max77705-otg-vbus",
++	.of_match = "otg-vbus",
++	.regulators_node = "regulators",
++	.type = REGULATOR_VOLTAGE,
++	.owner = THIS_MODULE,
++	.ops = &max77705_otg_vbus_ops,
++	.fixed_uV = 5000000,
++	.n_voltages = 1,
++};
++
+ static int max77705_charger_probe(struct i2c_client *i2c)
+ {
+ 	struct power_supply_config pscfg = {};
+@@ -612,6 +711,7 @@
+ 		return -ENOMEM;
+ 
+ 	chg->dev = dev;
++	mutex_init(&chg->mode_lock);
+ 	i2c_set_clientdata(i2c, chg);
+ 
+ 	chip_desc = devm_kmemdup(dev, &max77705_charger_irq_chip,
+@@ -676,6 +776,19 @@
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "failed to enable charge\n");
+ 
++	{
++		struct regulator_config rcfg = {
++			.dev = dev,
++			.driver_data = chg,
++		};
++		struct regulator_dev *rdev;
++
++		rdev = devm_regulator_register(dev, &max77705_otg_vbus_desc, &rcfg);
++		if (IS_ERR(rdev))
++			return dev_err_probe(dev, PTR_ERR(rdev),
++					     "failed to register otg-vbus regulator\n");
++	}
++
+ 	return devm_add_action_or_reset(dev, max77705_charger_disable, chg);
+ }
+ 
+@@ -685,12 +798,87 @@
+ };
+ MODULE_DEVICE_TABLE(of, max77705_charger_of_match);
+ 
++static ssize_t bypass_charging_show(struct device *dev,
++				    struct device_attribute *attr, char *buf)
++{
++	struct max77705_charger_data *chg = dev_get_drvdata(dev);
++	unsigned int mode = 0;
++	int ret;
++
++	ret = regmap_field_read(chg->rfield[MAX77705_MODE], &mode);
++	if (ret)
++		return ret;
++
++	return sysfs_emit(buf, "%d\n",
++			 (!(mode & MAX77705_CHG_MASK) && (mode & MAX77705_BUCK_MASK) &&
++			  !chg->otg_enabled) ? 1 : 0);
++}
++
++static ssize_t bypass_charging_store(struct device *dev,
++				     struct device_attribute *attr,
++				     const char *buf, size_t count)
++{
++	struct max77705_charger_data *chg = dev_get_drvdata(dev);
++	bool bypass;
++	int ret;
++
++	ret = kstrtobool(buf, &bypass);
++	if (ret)
++		return ret;
++
++	mutex_lock(&chg->mode_lock);
++	if (chg->otg_enabled) {
++		mutex_unlock(&chg->mode_lock);
++		return -EBUSY;
++	}
++	ret = regmap_field_write(chg->rfield[MAX77705_CHGPROT],
++				 MAX77705_CHGPROT_UNLOCKED);
++	if (!ret)
++		ret = regmap_field_write(chg->rfield[MAX77705_MODE],
++					 bypass ? MAX77705_BUCK_MASK :
++					 (MAX77705_CHG_MASK | MAX77705_BUCK_MASK));
++	mutex_unlock(&chg->mode_lock);
++	if (ret)
++		return ret;
++
++	power_supply_changed(chg->psy_chg);
++	dev_info(chg->dev, "bypass charging %s\n", bypass ? "enabled" : "disabled");
++	return count;
++}
++
++static DEVICE_ATTR_RW(bypass_charging);
++
++static struct attribute *max77705_charger_attrs[] = {
++	&dev_attr_bypass_charging.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(max77705_charger);
++
++static void max77705_charger_shutdown(struct i2c_client *client)
++{
++	struct max77705_charger_data *chg = i2c_get_clientdata(client);
++
++	if (!chg)
++		return;
++
++	mutex_lock(&chg->mode_lock);
++	chg->otg_enabled = false;
++	regmap_field_write(chg->rfield[MAX77705_CHGPROT],
++			   MAX77705_CHGPROT_UNLOCKED);
++	regmap_field_write(chg->rfield[MAX77705_MODE],
++			   MAX77705_CHG_MASK | MAX77705_BUCK_MASK);
++	regmap_field_write(chg->rfield[MAX77705_CHG_EN], 1);
++	mutex_unlock(&chg->mode_lock);
++}
++
+ static struct i2c_driver max77705_charger_driver = {
+ 	.driver = {
+ 		.name = "max77705-charger",
+ 		.of_match_table = max77705_charger_of_match,
++		.dev_groups = max77705_charger_groups,
+ 	},
+ 	.probe = max77705_charger_probe,
++	.shutdown = max77705_charger_shutdown,
+ };
+ module_i2c_driver(max77705_charger_driver);
+ 
+diff --git a/drivers/remoteproc/remoteproc_elf_loader.c b/drivers/remoteproc/remoteproc_elf_loader.c
+--- a/drivers/remoteproc/remoteproc_elf_loader.c
++++ b/drivers/remoteproc/remoteproc_elf_loader.c
+@@ -46,8 +46,9 @@
+ 	struct elf32_hdr *ehdr;
+ 	u32 elf_shdr_get_size;
+ 	u64 phoff, shoff;
++	size_t shend;
+ 	char class;
+-	u16 phnum;
++	u16 phnum, shnum, shstrndx;
+ 
+ 	if (!fw) {
+ 		dev_err(dev, "failed to load %s\n", name);
+@@ -90,9 +91,27 @@
+ 	phoff = elf_hdr_get_e_phoff(class, fw->data);
+ 	shoff = elf_hdr_get_e_shoff(class, fw->data);
+ 	phnum =  elf_hdr_get_e_phnum(class, fw->data);
++	shnum = elf_hdr_get_e_shnum(class, fw->data);
++	shstrndx = elf_hdr_get_e_shstrndx(class, fw->data);
+ 	elf_shdr_get_size = elf_size_of_shdr(class);
+ 
+-	if (fw->size < shoff + elf_shdr_get_size) {
++	/* keeps shoff in size_t range for the two bounds below */
++	if (shoff > fw->size) {
++		dev_err(dev, "Section header table is out of bounds\n");
++		return -EINVAL;
++	}
++
++	if (shnum) {
++		shend = size_add(size_mul(elf_shdr_get_size, shnum), shoff);
++		if (shend > fw->size) {
++			dev_err(dev, "Section headers are out of bounds\n");
++			return -EINVAL;
++		}
++	}
++
++	/* find_table() reads the header at shstrndx even with no sections */
++	shend = size_add(size_mul(elf_shdr_get_size, (size_t)shstrndx + 1), shoff);
++	if (shend > fw->size) {
+ 		dev_err(dev, "Image is too small\n");
+ 		return -EINVAL;
+ 	}
+diff --git a/drivers/spmi/spmi.c b/drivers/spmi/spmi.c
+--- a/drivers/spmi/spmi.c
++++ b/drivers/spmi/spmi.c
+@@ -24,6 +24,7 @@
+ {
+ 	struct spmi_device *sdev = to_spmi_device(dev);
+ 
++	of_node_put(dev->of_node);
+ 	kfree(sdev);
+ }
+ 
+@@ -517,7 +518,7 @@
+ 		if (!sdev)
+ 			continue;
+ 
+-		device_set_node(&sdev->dev, of_fwnode_handle(node));
++		device_set_node(&sdev->dev, of_fwnode_handle(of_node_get(node)));
+ 		sdev->usid = (u8)reg[0];
+ 
+ 		err = spmi_device_add(sdev);
+diff --git a/drivers/usb/typec/Kconfig b/drivers/usb/typec/Kconfig
+--- a/drivers/usb/typec/Kconfig
++++ b/drivers/usb/typec/Kconfig
+@@ -46,6 +46,16 @@
+ 
+ if TYPEC
+ 
++
++config TYPEC_MAX77705
++	tristate "Maxim MAX77705 USB Type-C / MUIC driver"
++	depends on I2C
++	depends on MFD_MAX77705 || COMPILE_TEST
++	select REGMAP_I2C
++	help
++	  Say Y or M here to support the USB Type-C / MUIC block of the
++	  Maxim MAX77705 PMIC (Samsung Galaxy S9, S20 FE and others).
++
+ source "drivers/usb/typec/tcpm/Kconfig"
+ 
+ source "drivers/usb/typec/ucsi/Kconfig"
+diff --git a/drivers/usb/typec/Makefile b/drivers/usb/typec/Makefile
+--- a/drivers/usb/typec/Makefile
++++ b/drivers/usb/typec/Makefile
+@@ -12,3 +12,5 @@
+ obj-$(CONFIG_TYPEC_RT1719)	+= rt1719.o
+ obj-$(CONFIG_TYPEC_WUSB3801)	+= wusb3801.o
+ obj-$(CONFIG_TYPEC)		+= mux/
++
++obj-$(CONFIG_TYPEC_MAX77705)	+= max77705_usbc.o
+diff --git a/drivers/usb/typec/max77705_usbc.c b/drivers/usb/typec/max77705_usbc.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/usb/typec/max77705_usbc.c
+@@ -0,0 +1,1785 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Maxim MAX77705 USB Type-C / MUIC block
++ *
++ * The block sits at its own i2c address (0x25) next to the MAX77705 PMIC and
++ * signals through the PMIC's interrupt (INTSRC bit 3). It is run by on-chip
++ * firmware that the host talks to through an opcode mailbox: write the opcode
++ * and its data from 0x21, then 0x00 to 0x41; the reply appears from 0x51 and
++ * is announced by the APCmdResI interrupt.
++ *
++ * This driver currently does what nothing else in mainline does:
++ *  - route the USB 2.0 data lines (COMN1/COMP2) to the AP. The switch is
++ *    opened by the vendor kernel's shutdown path and stays open across a warm
++ *    reboot, so the USB peripheral is invisible to the host until the cable
++ *    is replugged;
++ *  - report the BC1.2 charger type the block detects on every attach, and
++ *    set the charger's input current limit to match it.
++ *
++ * Register and opcode layout from Samsung's downstream drivers
++ * (drivers/ccic/max77705_usbc.c, drivers/muic/max77705-muic.c).
++ */
++
++#include <drm/bridge/aux-bridge.h>
++#include <drm/drm_connector.h>
++#include <linux/bitfield.h>
++#include <linux/bits.h>
++#include <linux/completion.h>
++#include <linux/i2c.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/workqueue.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/power_supply.h>
++#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
++#include <linux/usb/role.h>
++#include <linux/usb/typec.h>
++#include <linux/usb/typec_altmode.h>
++#include <linux/usb/typec_dp.h>
++#include <linux/usb/typec_mux.h>
++#include <linux/workqueue.h>
++
++#define USBC_REG_HW_REV		0x00
++#define USBC_REG_FW_REV		0x01
++#define USBC_REG_UIC_INT	0x02
++#define USBC_REG_CC_INT		0x03
++#define USBC_REG_PD_INT		0x04
++#define USBC_REG_VDM_INT	0x05
++#define USBC_REG_STATUS1	0x06
++#define USBC_REG_STATUS2	0x07
++#define USBC_REG_BC_STATUS	0x08
++#define USBC_REG_FW_MINOR	0x09
++#define USBC_REG_CC_STATUS0	0x0a
++#define USBC_REG_CC_STATUS1	0x0b
++#define USBC_REG_PD_STATUS0	0x0c
++#define USBC_REG_PD_STATUS1	0x0d
++#define USBC_REG_UIC_INT_M	0x0e
++#define USBC_REG_CC_INT_M	0x0f
++#define USBC_REG_PD_INT_M	0x10
++#define USBC_REG_VDM_INT_M	0x11
++#define USBC_REG_OPCODE		0x21
++#define USBC_REG_OPCODE_END	0x41
++#define USBC_REG_OPCODE_RES	0x51
++#define USBC_REG_MAX		0x80
++
++#define USBC_OPCODE_DATA_LEN	32
++
++/* UIC_INT / UIC_INT_M */
++#define UIC_INT_APCMDRES	BIT(7)
++#define UIC_INT_SYSMSG		BIT(6)
++#define UIC_INT_VBUSDET		BIT(5)
++#define UIC_INT_VBADC		BIT(4)
++#define UIC_INT_DCDTMO		BIT(3)
++#define UIC_INT_FAKVB		BIT(2)
++#define UIC_INT_CHGTYP		BIT(1)
++#define UIC_INT_UIDADC		BIT(0)
++#define UIC_INT_USED		(UIC_INT_APCMDRES | UIC_INT_SYSMSG | \
++				 UIC_INT_VBUSDET | UIC_INT_DCDTMO | \
++				 UIC_INT_CHGTYP)
++
++/* CC_INT / CC_INT_M */
++#define CC_INT_CCPINSTAT	BIT(3)
++#define CC_INT_CCISTAT		BIT(2)
++#define CC_INT_CCSTAT		BIT(0)
++#define CC_INT_USED		(CC_INT_CCPINSTAT | CC_INT_CCISTAT | \
++				 CC_INT_CCSTAT)
++
++/* CC_STATUS0 */
++#define CC_STATUS0_CCSTAT	GENMASK(7, 6)
++#define CC_STATUS0_CCISTAT	GENMASK(5, 3)
++#define CC_STATUS0_CCPINSTAT	GENMASK(2, 0)
++#define CCSTAT_NONE		0
++#define CCSTAT_DFP		1
++#define CCSTAT_UFP		2
++#define CCISTAT_500MA		1
++#define CCISTAT_1P5A		2
++#define CCISTAT_3P0A		3
++#define CCPIN_NONE		0
++#define CCPIN_CC1		1
++#define CCPIN_CC2		2
++
++/* BC_STATUS */
++#define BC_STATUS_VBUSDET	BIT(7)
++#define BC_STATUS_PRCHGTYP	GENMASK(5, 3)
++#define BC_STATUS_DCDTMO	BIT(2)
++#define BC_STATUS_CHGTYP	GENMASK(1, 0)
++
++/* PD_INT / PD_INT_M */
++#define PD_INT_PDMSG		BIT(7)
++#define PD_INT_PS_RDY		BIT(6)
++#define PD_INT_DATAROLE		BIT(5)
++#define PD_INT_VDM_ATTENTION	BIT(4)
++#define PD_INT_VDM_DP_CONFIG	BIT(3)
++#define PD_INT_VDM_DP_STATUS	BIT(2)
++#define PD_INT_DP_USED		(PD_INT_PDMSG | PD_INT_PS_RDY | \
++				 PD_INT_VDM_ATTENTION | PD_INT_VDM_DP_CONFIG | \
++				 PD_INT_VDM_DP_STATUS)
++
++#define PDMSG_PS_RDY_RECEIVED	0x01
++#define PDMSG_SRC_CAP_RECEIVED	0x0b
++#define PDMSG_VBUS_ON		0x17
++#define PDMSG_VBUS_OFF		0x18
++#define PDMSG_PRSWAP_SRCTOSWAP	0x1a
++#define PDMSG_PRSWAP_SWAPTOSNK	0x1b
++#define PDMSG_PRSWAP_SWAPTOSRC	0x1d
++
++#define PD_STATUS1_DATAROLE	BIT(7)
++
++#define SWAP_REQ_DR_SWAP	0x01
++#define SWAP_REQ_PR_SWAP	0x02
++#define SWAP_REQ_MANUAL		0x04
++
++/* VDM_INT / VDM_INT_M */
++#define VDM_INT_DISCOVER_ID	BIT(0)
++#define VDM_INT_DISCOVER_SVIDS	BIT(1)
++#define VDM_INT_DISCOVER_MODES	BIT(2)
++#define VDM_INT_ENTER_MODE	BIT(3)
++#define VDM_INT_USED		(VDM_INT_DISCOVER_ID | VDM_INT_DISCOVER_SVIDS | \
++				 VDM_INT_DISCOVER_MODES | VDM_INT_ENTER_MODE)
++
++/* Opcodes */
++#define OPCODE_CTRL1_R		0x05
++#define OPCODE_CTRL1_W		0x06
++#define OPCODE_CCCTRL1_R	0x0b
++#define OPCODE_CCCTRL1_W	0x0c
++#define OPCODE_CCCTRL2_W	0x0e
++#define OPCODE_AFC_HV_W		0x20
++#define OPCODE_CURRENT_SRCCAP	0x30
++#define OPCODE_SRCCAP_REQUEST	0x32
++#define OPCODE_SWAP_REQUEST	0x37
++#define OPCODE_VDM_SET_REQ	0x48
++#define OPCODE_VDM_GET_RESP	0x4b
++#define OPCODE_FACTORY_TEST	0x54
++#define OPCODE_SET_ALTERNATEMODE 0x55
++
++#define ALTMODE_ENABLE_SRCCAP	0x01
++#define ALTMODE_ENABLE_SRC_VDM	0x03
++
++#define VDM_ID_DISCOVER_ID	0x01
++#define VDM_ID_DISCOVER_SVIDS	0x02
++#define VDM_ID_DISCOVER_MODES	0x03
++#define VDM_ID_ENTER_MODE	0x04
++#define VDM_ID_ATTENTION	0x06
++#define VDM_ID_DP_STATUS	0x10
++#define VDM_ID_DP_CONFIGURE	0x11
++
++#define DP_SVID			0xff01
++#define DP_PIN_C		0x04
++#define DP_PIN_D		0x08
++#define DP_PIN_E		0x10
++
++/* CTRL1: COMN1SW [2:0], COMP2SW [5:3]; 1 = USB (AP), 7 = open */
++#define CTRL1_COMN1SW		GENMASK(2, 0)
++#define CTRL1_COMP2SW		GENMASK(5, 3)
++#define CTRL1_SW_USB		1
++#define CTRL1_SW_OPEN		7
++#define CTRL1_USB		(FIELD_PREP(CTRL1_COMN1SW, CTRL1_SW_USB) | \
++				 FIELD_PREP(CTRL1_COMP2SW, CTRL1_SW_USB))
++
++#define USBC_CMD_TIMEOUT_MS	1500
++
++#define CHGTYP_NONE		0
++#define CHGTYP_SDP		1
++#define CHGTYP_CDP		2
++#define CHGTYP_DCP		3
++
++#define PRCHGTYP_SAMSUNG_2A	1
++#define PRCHGTYP_APPLE_0A5	2
++#define PRCHGTYP_APPLE_1A	3
++#define PRCHGTYP_APPLE_2A	4
++#define PRCHGTYP_APPLE_12W	5
++#define PRCHGTYP_DCP_3A		6
++
++static unsigned int sdp_ua = 500000;
++module_param(sdp_ua, uint, 0644);
++MODULE_PARM_DESC(sdp_ua,
++		 "Input current limit for a standard USB host port, in uA (default 500000)");
++
++static char *charger_name = "max77705-charger";
++module_param(charger_name, charp, 0444);
++MODULE_PARM_DESC(charger_name, "power_supply whose input current limit to set");
++
++static const char * const chgtyp_names[] = {
++	"none", "SDP", "CDP", "DCP",
++};
++
++static const char * const prchgtyp_names[] = {
++	"unknown", "Samsung 2A", "Apple 0.5A", "Apple 1A",
++	"Apple 2A", "Apple 12W", "3A DCP", "reserved",
++};
++
++struct max77705_usbc {
++	struct device *dev;
++	struct regmap *regmap;
++	int irq;
++
++	struct mutex cmd_lock;		/* one mailbox command at a time */
++	struct mutex state_lock;	/* serialize attach/VDM/poll/sysfs state */
++	struct mutex irq_lock;		/* serialize CLR-on-read IRQ draining */
++	struct completion cmd_done;
++	struct workqueue_struct *wq;
++	struct work_struct attach_work;
++	struct work_struct vdm_work;
++	struct delayed_work host_poll_work;
++	struct delayed_work pr_swap_work;
++	struct delayed_work dp_hpd_work;
++	spinlock_t vdm_lock;
++	u8 pending_pd;
++	u8 pending_vdm;
++
++	u8 bc_status;			/* last BC_STATUS reported */
++	u8 cc0_status;
++	u8 cc1_status;
++	bool bc_valid;
++	int ilim_ua;			/* last input limit applied, 0 = none */
++	int cc_lim_ua;			/* last constant charge current, 0 = none */
++
++	struct typec_port *port;
++	struct typec_altmode *dp_alt;
++	struct typec_switch *sw;
++	struct typec_mux *mux;
++	struct auxiliary_device *bridge;
++	struct usb_role_switch *role_sw;
++	struct regulator *vbus;
++	enum typec_orientation last_orient;
++	bool vbus_enabled;
++	bool vbus_suppressed;
++	bool dp_active;
++	bool dp_mux_enabled;
++	u16 dp_svid;
++	u8 dp_pin_caps;
++	u8 dp_selected_pin;
++	bool dp_id_sent;
++	bool dp_pin_sent;
++	bool dp_hpd;
++	bool pr_swap_tried;
++	bool dr_swap_tried;
++	bool src_swap_tried;
++	bool dp_id_retried;
++	bool altmode_on;
++	bool pd_active;
++	u8 srccap_tries;
++	u8 force_dp_pin;
++	bool afc_tried;
++	bool disconnect_seen;
++	u8 prev_cc_stat;
++	u8 prev_cc_pin;
++	unsigned long pd_active_jiffies;
++	int pd_mv;
++	int pd_ua;
++	enum usb_role last_role;
++};
++
++static const struct regmap_config max77705_usbc_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = USBC_REG_MAX,
++	.cache_type = REGCACHE_NONE,
++};
++
++/*
++ * Run one mailbox command. @wdata/@wlen is the payload after the opcode;
++ * @rdata/@rlen receives the reply after its opcode echo byte.
++ */
++static bool max77705_usbc_drain_irqs(struct max77705_usbc *usbc)
++{
++	u8 ints[4];
++	u8 pd_dp = 0, vdm = 0;
++	bool any = false;
++	bool attach = false;
++	bool saw_none = false;
++	unsigned long flags;
++	int i, ret;
++
++	mutex_lock(&usbc->irq_lock);
++	for (i = 0; i < 8; i++) {
++		ret = regmap_bulk_read(usbc->regmap, USBC_REG_UIC_INT, ints,
++				       sizeof(ints));
++		if (ret) {
++			dev_err_ratelimited(usbc->dev, "IRQ read failed: %d\n",
++					    ret);
++			break;
++		}
++
++		if (!(ints[0] || ints[1] || ints[2] || ints[3]))
++			break;
++
++		any = true;
++		dev_dbg(usbc->dev, "irq UIC %02x CC %02x PD %02x VDM %02x\n",
++			ints[0], ints[1], ints[2], ints[3]);
++
++		if (ints[2] || ints[3])
++			dev_info(usbc->dev, "PD/VDM irq: PD=0x%02x VDM=0x%02x\n",
++				 ints[2], ints[3]);
++
++		if (ints[0] & UIC_INT_APCMDRES)
++			complete(&usbc->cmd_done);
++
++		pd_dp |= ints[2] & PD_INT_DP_USED;
++		vdm |= ints[3] & VDM_INT_USED;
++
++		if ((ints[0] & (UIC_INT_SYSMSG | UIC_INT_VBUSDET |
++				UIC_INT_DCDTMO | UIC_INT_CHGTYP)) ||
++		    (ints[1] & CC_INT_USED) || ints[2] || ints[3])
++			attach = true;
++
++		if (ints[1] & CC_INT_CCSTAT) {
++			unsigned int cc0_now = 0;
++
++			if (!regmap_read(usbc->regmap, USBC_REG_CC_STATUS0, &cc0_now) &&
++			    FIELD_GET(CC_STATUS0_CCSTAT, cc0_now) == CCSTAT_NONE)
++				saw_none = true;
++		}
++	}
++
++	if (pd_dp || vdm || saw_none) {
++		spin_lock_irqsave(&usbc->vdm_lock, flags);
++		usbc->pending_pd |= pd_dp;
++		usbc->pending_vdm |= vdm;
++		if (saw_none)
++			usbc->disconnect_seen = true;
++		spin_unlock_irqrestore(&usbc->vdm_lock, flags);
++		if ((pd_dp || vdm) && usbc->wq)
++			queue_work(usbc->wq, &usbc->vdm_work);
++	}
++
++	if (attach && usbc->wq)
++		queue_work(usbc->wq, &usbc->attach_work);
++
++	mutex_unlock(&usbc->irq_lock);
++	return any;
++}
++
++static int max77705_usbc_cmd(struct max77705_usbc *usbc, u8 opcode,
++			     const u8 *wdata, size_t wlen, u8 *rdata, size_t rlen)
++{
++	u8 buf[USBC_OPCODE_DATA_LEN + 1];
++	int ret;
++
++	if (wlen > USBC_OPCODE_DATA_LEN || rlen > USBC_OPCODE_DATA_LEN)
++		return -EINVAL;
++
++	buf[0] = opcode;
++	if (wlen)
++		memcpy(&buf[1], wdata, wlen);
++
++	mutex_lock(&usbc->cmd_lock);
++	reinit_completion(&usbc->cmd_done);
++
++	ret = regmap_bulk_write(usbc->regmap, USBC_REG_OPCODE, buf, wlen + 1);
++	if (!ret && wlen < USBC_OPCODE_DATA_LEN)
++		ret = regmap_write(usbc->regmap, USBC_REG_OPCODE_END, 0x00);
++	if (ret)
++		goto out;
++
++	{
++		unsigned long deadline = jiffies + msecs_to_jiffies(USBC_CMD_TIMEOUT_MS);
++		bool done = false;
++
++		while (time_before(jiffies, deadline)) {
++			if (wait_for_completion_timeout(&usbc->cmd_done,
++							msecs_to_jiffies(25))) {
++				done = true;
++				break;
++			}
++			max77705_usbc_drain_irqs(usbc);
++			if (try_wait_for_completion(&usbc->cmd_done)) {
++				done = true;
++				break;
++			}
++		}
++		if (!done)
++			dev_warn(usbc->dev,
++				 "opcode 0x%02x: no APCmdRes interrupt\n",
++				 opcode);
++	}
++
++	if (rlen) {
++		ret = regmap_bulk_read(usbc->regmap, USBC_REG_OPCODE_RES, buf,
++				       rlen + 1);
++		if (ret)
++			goto out;
++		if (buf[0] != opcode) {
++			dev_err(usbc->dev, "opcode 0x%02x: reply is for 0x%02x\n",
++				opcode, buf[0]);
++			ret = -EIO;
++			goto out;
++		}
++		memcpy(rdata, &buf[1], rlen);
++	}
++out:
++	mutex_unlock(&usbc->cmd_lock);
++	return ret;
++}
++
++static int max77705_usbc_read_ctrl1(struct max77705_usbc *usbc, u8 *val)
++{
++	return max77705_usbc_cmd(usbc, OPCODE_CTRL1_R, NULL, 0, val, 1);
++}
++
++/* Route D+/D- to the AP's USB PHY (Samsung: com_to_usb_ap()). */
++static int max77705_usbc_switch_to_usb(struct max77705_usbc *usbc)
++{
++	u8 ctrl1 = 0, val;
++	int ret;
++
++	ret = max77705_usbc_read_ctrl1(usbc, &ctrl1);
++	if (ret)
++		return ret;
++
++	if ((ctrl1 & (CTRL1_COMN1SW | CTRL1_COMP2SW)) == CTRL1_USB)
++		return 0;
++
++	/* Keep RCPS / NoBCComp, replace only the two switch fields. */
++	val = (ctrl1 & ~(CTRL1_COMN1SW | CTRL1_COMP2SW)) | CTRL1_USB;
++	ret = max77705_usbc_cmd(usbc, OPCODE_CTRL1_W, &val, 1, NULL, 0);
++	if (ret)
++		return ret;
++
++	dev_info(usbc->dev, "USB data switch 0x%02x -> 0x%02x (AP)\n",
++		 ctrl1, val);
++	return 0;
++}
++
++/* Input current a detected port may supply, per BC1.2 + proprietary types. */
++static int max77705_usbc_port_ua(unsigned int bc)
++{
++	if (!(bc & BC_STATUS_VBUSDET))
++		return sdp_ua;	/* start the next attach conservatively */
++
++	switch (FIELD_GET(BC_STATUS_CHGTYP, bc)) {
++	case CHGTYP_SDP:
++		return sdp_ua;
++	case CHGTYP_CDP:
++		return 1500000;
++	case CHGTYP_DCP:
++		switch (FIELD_GET(BC_STATUS_PRCHGTYP, bc)) {
++		case PRCHGTYP_APPLE_0A5:
++			return 500000;
++		case PRCHGTYP_APPLE_1A:
++			return 1000000;
++		case PRCHGTYP_SAMSUNG_2A:
++		case PRCHGTYP_APPLE_2A:
++			return 2000000;
++		case PRCHGTYP_APPLE_12W:
++			return 2400000;
++		case PRCHGTYP_DCP_3A:
++			return 3000000;
++		default:
++			return 1500000;
++		}
++	default:
++		/* detection still running, or DCD timeout: USB default */
++		return 500000;
++	}
++}
++
++static int max77705_usbc_cc_ua(unsigned int cc0)
++{
++	switch (FIELD_GET(CC_STATUS0_CCISTAT, cc0)) {
++	case CCISTAT_3P0A:
++		return 3000000;
++	case CCISTAT_1P5A:
++		return 1500000;
++	default:
++		return 500000;
++	}
++}
++
++static void max77705_usbc_set_vbus(struct max77705_usbc *usbc, bool enable)
++{
++	static DEFINE_MUTEX(vbus_lock);
++	int ret;
++
++	mutex_lock(&vbus_lock);
++	if (!usbc->vbus || usbc->vbus_enabled == enable) {
++		mutex_unlock(&vbus_lock);
++		return;
++	}
++
++	if (enable)
++		ret = regulator_enable(usbc->vbus);
++	else
++		ret = regulator_disable(usbc->vbus);
++
++	if (ret) {
++		dev_err(usbc->dev, "failed to %s OTG VBUS: %d\n",
++			enable ? "enable" : "disable", ret);
++		mutex_unlock(&vbus_lock);
++		return;
++	}
++
++	usbc->vbus_enabled = enable;
++	dev_info(usbc->dev, "OTG 5V VBUS %s\n", enable ? "enabled" : "disabled");
++	mutex_unlock(&vbus_lock);
++}
++
++static void max77705_usbc_set_dp(struct max77705_usbc *usbc, bool enable,
++				 bool hpd)
++{
++	struct typec_displayport_data dp_data = {};
++	struct typec_mux_state state = {};
++	bool active = enable && hpd;
++	bool was_mux = usbc->dp_mux_enabled;
++	int ret;
++
++	if (!usbc->mux)
++		return;
++
++	if (usbc->dp_mux_enabled == enable && usbc->dp_active == active)
++		return;
++
++	if (enable && usbc->dp_alt) {
++		u8 pin = usbc->dp_selected_pin ? usbc->dp_selected_pin :
++			 TYPEC_DP_STATE_D;
++
++		if (usbc->sw && usbc->last_orient == TYPEC_ORIENTATION_NONE) {
++			usbc->last_orient = TYPEC_ORIENTATION_NORMAL;
++			typec_set_orientation(usbc->port, usbc->last_orient);
++			typec_switch_set(usbc->sw, usbc->last_orient);
++		}
++		dp_data.status = DP_STATUS_ENABLED | (hpd ? DP_STATUS_HPD_STATE : 0);
++		dp_data.conf = DP_CONF_SET_PIN_ASSIGN(pin == TYPEC_DP_STATE_C ?
++						      DP_PIN_ASSIGN_C :
++						      pin == TYPEC_DP_STATE_E ?
++						      DP_PIN_ASSIGN_E :
++						      DP_PIN_ASSIGN_D);
++		state.alt = usbc->dp_alt;
++		state.data = &dp_data;
++		state.mode = pin;
++	} else {
++		state.mode = TYPEC_STATE_SAFE;
++	}
++
++	/* Tear down DRM display before dropping Type-C mux on unplug/off. */
++	if (!active && usbc->dp_active) {
++		usbc->dp_active = false;
++		drm_connector_oob_hotplug_event(dev_fwnode(usbc->dev),
++						connector_status_disconnected);
++	}
++
++	if (usbc->dp_mux_enabled != enable || (enable && active && !usbc->dp_active)) {
++		ret = typec_mux_set(usbc->mux, &state);
++		if (ret)
++			dev_err(usbc->dev, "failed to set DP mux (%d): %d\n",
++				enable, ret);
++		else
++			usbc->dp_mux_enabled = enable;
++	}
++
++	if (active && !was_mux && usbc->dp_mux_enabled)
++		usleep_range(15000, 20000);
++
++	if (active && !usbc->dp_active) {
++		usbc->dp_active = true;
++		drm_connector_oob_hotplug_event(dev_fwnode(usbc->dev),
++						connector_status_connected);
++	}
++}
++
++static void max77705_usbc_set_role(struct max77705_usbc *usbc, enum usb_role role)
++{
++	int ret;
++
++	if (!usbc->role_sw || usbc->last_role == role)
++		return;
++
++	ret = usb_role_switch_set_role(usbc->role_sw, role);
++	if (ret) {
++		dev_err(usbc->dev, "failed to set USB role %d: %d\n", role, ret);
++		return;
++	}
++
++	usbc->last_role = role;
++	dev_info(usbc->dev, "USB role -> %s\n",
++		 role == USB_ROLE_HOST ? "host" :
++		 role == USB_ROLE_DEVICE ? "device" : "none");
++}
++
++static void max77705_usbc_set_input_limit(struct max77705_usbc *usbc, int ua)
++{
++	union power_supply_propval val = { .intval = ua };
++	union power_supply_propval cc_val;
++	struct power_supply *psy;
++	int cc_ua, ret;
++
++	cc_ua = (usbc->pd_mv >= 8500 || usbc->afc_tried) ? 3000000 :
++		(ua >= 1500000) ? min((ua * 3) / 2, 3000000) : 1000000;
++	if (ua == usbc->ilim_ua && cc_ua == usbc->cc_lim_ua)
++		return;
++
++	psy = power_supply_get_by_name(charger_name);
++	if (!psy) {
++		dev_info(usbc->dev, "%s not registered, input limit left alone\n",
++			 charger_name);
++		return;
++	}
++
++	if (ua != usbc->ilim_ua) {
++		ret = power_supply_set_property(psy, POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
++						&val);
++		if (ret) {
++			dev_err(usbc->dev, "cannot set %s input limit: %d\n",
++				charger_name, ret);
++			power_supply_put(psy);
++			return;
++		}
++		usbc->ilim_ua = ua;
++		dev_info(usbc->dev, "input current limit %d mA\n", ua / 1000);
++	}
++
++	if (cc_ua != usbc->cc_lim_ua) {
++		cc_val.intval = cc_ua;
++		ret = power_supply_set_property(psy, POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
++						&cc_val);
++		if (!ret) {
++			usbc->cc_lim_ua = cc_ua;
++			dev_info(usbc->dev, "charge current limit %d mA\n", cc_ua / 1000);
++		}
++	}
++
++	power_supply_put(psy);
++}
++
++static int max77705_usbc_enable_altmode(struct max77705_usbc *usbc, u8 mode);
++static int max77705_usbc_vdm_send_discover_id(struct max77705_usbc *usbc);
++static void max77705_usbc_check_srccap(struct max77705_usbc *usbc);
++
++static void max77705_usbc_reset_attach_state(struct max77705_usbc *usbc)
++{
++	unsigned long flags;
++
++	cancel_delayed_work(&usbc->pr_swap_work);
++	cancel_delayed_work(&usbc->host_poll_work);
++	cancel_delayed_work(&usbc->dp_hpd_work);
++
++	spin_lock_irqsave(&usbc->vdm_lock, flags);
++	usbc->pending_pd = 0;
++	usbc->pending_vdm = 0;
++	usbc->disconnect_seen = false;
++	spin_unlock_irqrestore(&usbc->vdm_lock, flags);
++
++	usbc->pr_swap_tried = false;
++	usbc->dr_swap_tried = false;
++	usbc->src_swap_tried = false;
++	usbc->dp_svid = 0;
++	usbc->dp_pin_caps = 0;
++	usbc->dp_selected_pin = 0;
++	usbc->dp_id_sent = false;
++	usbc->dp_id_retried = false;
++	usbc->dp_pin_sent = false;
++	usbc->dp_hpd = false;
++	usbc->vbus_suppressed = false;
++	usbc->pd_active = false;
++	usbc->srccap_tries = 0;
++	usbc->force_dp_pin = 0;
++	usbc->pd_active_jiffies = 0;
++	usbc->afc_tried = false;
++	usbc->pd_mv = 0;
++	usbc->pd_ua = 0;
++	usbc->cc0_status = 0;
++	usbc->cc1_status = 0;
++	usbc->prev_cc_stat = CCSTAT_NONE;
++	usbc->prev_cc_pin = CCPIN_NONE;
++
++	max77705_usbc_set_dp(usbc, false, false);
++	if (usbc->port && usbc->last_orient != TYPEC_ORIENTATION_NONE) {
++		typec_set_orientation(usbc->port, TYPEC_ORIENTATION_NONE);
++		if (usbc->sw)
++			typec_switch_set(usbc->sw, TYPEC_ORIENTATION_NONE);
++		usbc->last_orient = TYPEC_ORIENTATION_NONE;
++	}
++}
++
++static void max77705_usbc_apply_input_limit(struct max77705_usbc *usbc,
++					    unsigned int bc, unsigned int cc0,
++					    u8 cc_stat)
++{
++	u8 chgtyp = FIELD_GET(BC_STATUS_CHGTYP, bc);
++	int ua = max77705_usbc_port_ua(bc);
++
++	if ((bc & BC_STATUS_VBUSDET) && chgtyp != CHGTYP_SDP)
++		ua = max(ua, max77705_usbc_cc_ua(cc0));
++	if ((bc & BC_STATUS_VBUSDET) && cc_stat != CCSTAT_DFP &&
++	    chgtyp == CHGTYP_DCP && !usbc->pd_active &&
++	    !usbc->afc_tried) {
++		u8 hv = 0x46; /* 9V AFC */
++		u8 afc_res[2] = {};
++
++		usbc->afc_tried = true;
++		if (!max77705_usbc_cmd(usbc, OPCODE_AFC_HV_W, &hv, 1,
++				       afc_res, sizeof(afc_res)))
++			dev_info(usbc->dev, "AFC 9V request -> %02x %02x\n",
++				 afc_res[0], afc_res[1]);
++		ua = max(ua, 1670000);
++	}
++	if (usbc->pd_active && usbc->pd_ua > 0)
++		ua = usbc->pd_ua;
++	max77705_usbc_set_input_limit(usbc, ua);
++}
++
++static void max77705_usbc_attach_work(struct work_struct *work)
++{
++	struct max77705_usbc *usbc =
++		container_of(work, struct max77705_usbc, attach_work);
++	unsigned int bc = 0, cc0 = 0, cc1 = 0, pd0 = 0, pd1 = 0, st1 = 0, st2 = 0;
++	unsigned long flags;
++	bool saw_disconnect = false;
++	bool pin_flipped;
++	u8 chgtyp, prchgtyp, cc_stat, cc_pin;
++	int ret;
++
++	mutex_lock(&usbc->state_lock);
++	ret = regmap_read(usbc->regmap, USBC_REG_BC_STATUS, &bc);
++	if (ret) {
++		dev_err(usbc->dev, "BC_STATUS read failed: %d\n", ret);
++		goto out_unlock;
++	}
++
++	regmap_read(usbc->regmap, USBC_REG_CC_STATUS0, &cc0);
++	regmap_read(usbc->regmap, USBC_REG_CC_STATUS1, &cc1);
++	regmap_read(usbc->regmap, USBC_REG_PD_STATUS0, &pd0);
++	regmap_read(usbc->regmap, USBC_REG_PD_STATUS1, &pd1);
++	regmap_read(usbc->regmap, USBC_REG_STATUS1, &st1);
++	regmap_read(usbc->regmap, USBC_REG_STATUS2, &st2);
++
++	cc_stat = FIELD_GET(CC_STATUS0_CCSTAT, cc0);
++	cc_pin = FIELD_GET(CC_STATUS0_CCPINSTAT, cc0);
++	chgtyp = FIELD_GET(BC_STATUS_CHGTYP, bc);
++	prchgtyp = FIELD_GET(BC_STATUS_PRCHGTYP, bc);
++
++	spin_lock_irqsave(&usbc->vdm_lock, flags);
++	saw_disconnect = usbc->disconnect_seen;
++	usbc->disconnect_seen = false;
++	spin_unlock_irqrestore(&usbc->vdm_lock, flags);
++
++	pin_flipped = (cc_stat != CCSTAT_NONE &&
++		       usbc->prev_cc_stat != CCSTAT_NONE &&
++		       usbc->prev_cc_pin != CCPIN_NONE &&
++		       cc_pin != CCPIN_NONE &&
++		       cc_pin != usbc->prev_cc_pin);
++
++	if (cc_stat != CCSTAT_NONE && (saw_disconnect || pin_flipped)) {
++		dev_info(usbc->dev, "USBC reset stale attach state (disc=%d flip=%d)\n",
++			 saw_disconnect, pin_flipped);
++		max77705_usbc_reset_attach_state(usbc);
++	}
++
++	if (!usbc->bc_valid || usbc->cc0_status != cc0 || usbc->cc1_status != cc1) {
++		dev_info(usbc->dev,
++			 "USBC regs: ST1=0x%02x ST2=0x%02x BC=0x%02x CC0=0x%02x CC1=0x%02x PD0=0x%02x PD1=0x%02x\n",
++			 st1, st2, bc, cc0, cc1, pd0, pd1);
++		usbc->cc0_status = cc0;
++		usbc->cc1_status = cc1;
++	}
++
++	if (usbc->port && cc_stat != CCSTAT_NONE) {
++		enum typec_orientation orient = TYPEC_ORIENTATION_NONE;
++
++		if (cc_stat == CCSTAT_DFP)
++			orient = TYPEC_ORIENTATION_NORMAL;
++		else if (cc_pin == CCPIN_CC1)
++			orient = TYPEC_ORIENTATION_NORMAL;
++		else if (cc_pin == CCPIN_CC2)
++			orient = TYPEC_ORIENTATION_REVERSE;
++
++		/* Lock orientation on first detection of a physical attach until CCSTAT_NONE
++		 * so post-PR_Swap CC0 flips in max77705 firmware never corrupt SBU/QMP polarity. */
++		if (orient != TYPEC_ORIENTATION_NONE &&
++		    usbc->last_orient == TYPEC_ORIENTATION_NONE) {
++			typec_set_orientation(usbc->port, orient);
++			if (usbc->sw)
++				typec_switch_set(usbc->sw, orient);
++			usbc->last_orient = orient;
++		}
++	}
++
++	if (cc_stat == CCSTAT_NONE) {
++		max77705_usbc_reset_attach_state(usbc);
++		if (usbc->altmode_on && usbc->irq > 0) {
++			max77705_usbc_enable_altmode(usbc, ALTMODE_ENABLE_SRCCAP);
++			usbc->altmode_on = false;
++		}
++	} else {
++		usbc->prev_cc_stat = cc_stat;
++		if (cc_pin != CCPIN_NONE)
++			usbc->prev_cc_pin = cc_pin;
++		if (!usbc->altmode_on && usbc->irq > 0) {
++			max77705_usbc_enable_altmode(usbc, ALTMODE_ENABLE_SRC_VDM);
++			usbc->altmode_on = true;
++		}
++	}
++
++	if (cc_stat == CCSTAT_DFP) {
++		bool ext_vbus = !!(bc & BC_STATUS_VBUSDET) || usbc->pd_active;
++
++		if (ext_vbus) {
++			usbc->vbus_suppressed = true;
++			max77705_usbc_set_vbus(usbc, false);
++		} else {
++			max77705_usbc_set_vbus(usbc, !usbc->vbus_suppressed);
++		}
++		ret = max77705_usbc_switch_to_usb(usbc);
++		if (ret)
++			dev_err(usbc->dev, "cannot set the USB switch: %d\n", ret);
++		max77705_usbc_set_role(usbc, USB_ROLE_HOST);
++		if (usbc->port) {
++			typec_set_data_role(usbc->port, TYPEC_HOST);
++			typec_set_pwr_role(usbc->port,
++					   ext_vbus ? TYPEC_SINK : TYPEC_SOURCE);
++		}
++		if (ext_vbus)
++			max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
++		if ((pd1 & PD_STATUS1_DATAROLE) && !usbc->dp_id_sent && !usbc->dp_svid) {
++			usbc->dp_id_sent = true;
++			max77705_usbc_vdm_send_discover_id(usbc);
++		}
++		queue_delayed_work(usbc->wq, &usbc->host_poll_work,
++				   msecs_to_jiffies(200));
++		goto out_unlock;
++	}
++
++	cancel_delayed_work(&usbc->host_poll_work);
++	max77705_usbc_set_vbus(usbc, false);
++
++	if (!usbc->bc_valid || usbc->bc_status != bc) {
++		if (bc & BC_STATUS_VBUSDET)
++			dev_info(usbc->dev,
++				 "VBUS present, charger %s (%s)%s [BC_STATUS 0x%02x CC0 0x%02x]\n",
++				 chgtyp_names[chgtyp], prchgtyp_names[prchgtyp],
++				 (bc & BC_STATUS_DCDTMO) ? ", DCD timeout" : "",
++				 bc, cc0);
++		else
++			dev_info(usbc->dev, "VBUS removed [BC_STATUS 0x%02x CC0 0x%02x]\n",
++				 bc, cc0);
++		usbc->bc_status = bc;
++		usbc->bc_valid = true;
++	}
++
++	if (cc_stat == CCSTAT_UFP) {
++		bool pd_dfp = !!(pd1 & PD_STATUS1_DATAROLE);
++
++		if (pd_dfp) {
++			ret = max77705_usbc_switch_to_usb(usbc);
++			if (ret)
++				dev_err(usbc->dev, "cannot set the USB switch: %d\n", ret);
++			max77705_usbc_set_role(usbc, USB_ROLE_HOST);
++		} else {
++			max77705_usbc_set_role(usbc, USB_ROLE_DEVICE);
++		}
++		if (usbc->port) {
++			typec_set_data_role(usbc->port,
++					    pd_dfp ? TYPEC_HOST : TYPEC_DEVICE);
++			typec_set_pwr_role(usbc->port, TYPEC_SINK);
++		}
++		if ((bc & BC_STATUS_VBUSDET) &&
++		    pd_dfp && !usbc->dp_id_sent && !usbc->dp_svid) {
++			usbc->dp_id_sent = true;
++			max77705_usbc_vdm_send_discover_id(usbc);
++		}
++		if (!(bc & BC_STATUS_VBUSDET) &&
++		    pd_dfp && !usbc->pr_swap_tried)
++			queue_delayed_work(usbc->wq, &usbc->pr_swap_work,
++					   msecs_to_jiffies(1200));
++		else
++			cancel_delayed_work(&usbc->pr_swap_work);
++		queue_delayed_work(usbc->wq, &usbc->host_poll_work,
++				   msecs_to_jiffies(400));
++	} else {
++		cancel_delayed_work(&usbc->host_poll_work);
++		cancel_delayed_work(&usbc->pr_swap_work);
++		max77705_usbc_set_role(usbc, USB_ROLE_NONE);
++	}
++
++	max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
++
++	if ((bc & BC_STATUS_VBUSDET) &&
++	    (chgtyp == CHGTYP_SDP || chgtyp == CHGTYP_CDP ||
++	     (bc & BC_STATUS_DCDTMO))) {
++		ret = max77705_usbc_switch_to_usb(usbc);
++		if (ret)
++			dev_err(usbc->dev, "cannot set the USB switch: %d\n",
++				ret);
++	}
++out_unlock:
++	mutex_unlock(&usbc->state_lock);
++}
++
++static void max77705_usbc_host_poll_work(struct work_struct *work)
++{
++	struct max77705_usbc *usbc =
++		container_of(work, struct max77705_usbc, host_poll_work.work);
++	unsigned int cc0 = 0, pd1 = 0, bc = 0;
++	u8 cc_stat;
++
++	mutex_lock(&usbc->state_lock);
++
++	if (usbc->last_role == USB_ROLE_NONE && !usbc->bc_valid)
++		goto out_unlock;
++
++	max77705_usbc_drain_irqs(usbc);
++
++	if (!regmap_read(usbc->regmap, USBC_REG_CC_STATUS0, &cc0)) {
++		cc_stat = FIELD_GET(CC_STATUS0_CCSTAT, cc0);
++		if (cc_stat == CCSTAT_NONE) {
++			queue_work(usbc->wq, &usbc->attach_work);
++			goto out_unlock;
++		}
++	} else {
++		cc_stat = CCSTAT_NONE;
++	}
++
++	if (!usbc->pd_active && usbc->srccap_tries < 12 &&
++	    !regmap_read(usbc->regmap, USBC_REG_PD_STATUS1, &pd1) &&
++	    !regmap_read(usbc->regmap, USBC_REG_BC_STATUS, &bc) &&
++	    (bc & BC_STATUS_VBUSDET) && (pd1 & BIT(6))) {
++		usbc->srccap_tries++;
++		max77705_usbc_check_srccap(usbc);
++		if (usbc->pd_active) {
++			usbc->vbus_suppressed = true;
++			max77705_usbc_set_vbus(usbc, false);
++			if (usbc->pd_ua > 0)
++				max77705_usbc_set_input_limit(usbc, usbc->pd_ua);
++		}
++	}
++
++	if (!regmap_read(usbc->regmap, USBC_REG_PD_STATUS1, &pd1) &&
++	    !regmap_read(usbc->regmap, USBC_REG_BC_STATUS, &bc)) {
++		bool can_vdm = (cc_stat == CCSTAT_DFP) ||
++			       (cc_stat == CCSTAT_UFP &&
++				((bc & BC_STATUS_VBUSDET) || (pd1 & BIT(6))));
++
++		if (cc_stat == CCSTAT_DFP && (bc & BC_STATUS_VBUSDET)) {
++			if (!usbc->vbus_suppressed || usbc->vbus_enabled) {
++				usbc->vbus_suppressed = true;
++				max77705_usbc_set_vbus(usbc, false);
++				if (usbc->port)
++					typec_set_pwr_role(usbc->port, TYPEC_SINK);
++				max77705_usbc_apply_input_limit(usbc, bc, cc0, cc_stat);
++			}
++		}
++
++		if (can_vdm && (pd1 & PD_STATUS1_DATAROLE)) {
++			if (!usbc->dp_id_sent && !usbc->dp_svid) {
++				usbc->dp_id_sent = true;
++				max77705_usbc_vdm_send_discover_id(usbc);
++			} else if (usbc->dp_id_sent && !usbc->dp_id_retried &&
++				   !usbc->dp_svid && !usbc->dp_mux_enabled &&
++				   (!usbc->pd_active_jiffies ||
++				    time_after(jiffies, usbc->pd_active_jiffies + msecs_to_jiffies(1500)))) {
++				usbc->dp_id_retried = true;
++				dev_info(usbc->dev, "Retrying VDM DISCOVER_ID\n");
++				max77705_usbc_vdm_send_discover_id(usbc);
++			}
++		} else if (usbc->pd_active && !(pd1 & PD_STATUS1_DATAROLE) &&
++			   !usbc->dr_swap_tried && !usbc->dp_svid &&
++			   usbc->pd_active_jiffies &&
++			   time_after(jiffies, usbc->pd_active_jiffies + msecs_to_jiffies(600))) {
++			u8 mode = SWAP_REQ_DR_SWAP;
++			u8 reply = 0;
++
++			usbc->dr_swap_tried = true;
++			dev_info(usbc->dev,
++				 "PD active as UFP (CC0=0x%02x PD1=0x%02x), requesting DR_SWAP\n",
++				 cc0, pd1);
++			max77705_usbc_cmd(usbc, OPCODE_SWAP_REQUEST, &mode, 1, &reply, 1);
++			dev_info(usbc->dev, "DR_SWAP reply -> 0x%02x\n", reply);
++			max77705_usbc_drain_irqs(usbc);
++		}
++	}
++
++	if (usbc->dp_hpd && !usbc->pd_active && !usbc->src_swap_tried) {
++		u8 mode = SWAP_REQ_PR_SWAP; /* PR_SWAP (Source -> Sink) */
++		u8 reply = 0;
++
++		usbc->src_swap_tried = true;
++		dev_info(usbc->dev, "DP active without PD sink, requesting PR_SWAP (0x02)\n");
++		max77705_usbc_cmd(usbc, OPCODE_SWAP_REQUEST, &mode, 1, &reply, 1);
++		dev_info(usbc->dev, "PR_SWAP (0x02) reply -> 0x%02x\n", reply);
++	}
++
++	queue_delayed_work(usbc->wq, &usbc->host_poll_work,
++			   msecs_to_jiffies(500));
++out_unlock:
++	mutex_unlock(&usbc->state_lock);
++}
++
++static int max77705_usbc_enable_altmode(struct max77705_usbc *usbc, u8 mode)
++{
++	u8 reply = 0;
++	int ret;
++
++	ret = max77705_usbc_cmd(usbc, OPCODE_SET_ALTERNATEMODE, &mode, 1,
++				&reply, 1);
++	if (ret)
++		dev_warn(usbc->dev, "SET_ALTERNATEMODE(0x%02x) failed: %d\n",
++			 mode, ret);
++	else
++		dev_info(usbc->dev, "SET_ALTERNATEMODE(0x%02x) -> 0x%02x\n",
++			 mode, reply);
++	return ret;
++}
++
++static int __maybe_unused max77705_usbc_vdm_send_discover_id(struct max77705_usbc *usbc)
++{
++	/* SEND_VDM_BYTE_DATA(1 VDO, ACK=1 -> 0x09) + VDM Header 0xFF008001 LE */
++	static const u8 req[5] = { 0x09, 0x01, 0x80, 0x00, 0xff };
++	u8 resp[32] = {};
++	int ret;
++
++	ret = max77705_usbc_cmd(usbc, OPCODE_VDM_SET_REQ, req, sizeof(req),
++				resp, 21);
++	dev_info(usbc->dev, "VDM DISCOVER_ID req -> %d (resp %*ph)\n",
++		 ret, 8, resp);
++	return ret;
++}
++
++static void max77705_usbc_pr_swap_work(struct work_struct *work)
++{
++	struct max77705_usbc *usbc = container_of(work, struct max77705_usbc,
++						  pr_swap_work.work);
++	unsigned int cc0 = 0, bc = 0;
++	u8 mode = SWAP_REQ_MANUAL; /* Manual Role Swap (UFP -> DFP/Source) */
++	u8 reply = 0;
++
++	mutex_lock(&usbc->state_lock);
++	if (usbc->pr_swap_tried)
++		goto out_unlock;
++	if (regmap_read(usbc->regmap, USBC_REG_CC_STATUS0, &cc0) ||
++	    regmap_read(usbc->regmap, USBC_REG_BC_STATUS, &bc))
++		goto out_unlock;
++
++	if (FIELD_GET(CC_STATUS0_CCSTAT, cc0) != CCSTAT_UFP ||
++	    (bc & BC_STATUS_VBUSDET))
++		goto out_unlock;
++
++	usbc->pr_swap_tried = true;
++	dev_info(usbc->dev, "UFP without VBUS (CC0=0x%02x), requesting PR_SWAP\n",
++		 cc0);
++	max77705_usbc_cmd(usbc, OPCODE_SWAP_REQUEST, &mode, 1, &reply, 1);
++	dev_info(usbc->dev, "PR_SWAP reply -> 0x%02x\n", reply);
++	max77705_usbc_drain_irqs(usbc);
++out_unlock:
++	mutex_unlock(&usbc->state_lock);
++}
++
++static int max77705_usbc_vdm_send_enter(struct max77705_usbc *usbc)
++{
++	/* SEND_VDM_BYTE_DATA(1 VDO, ACK=1 -> 0x09) + VDM Header 0xFF018104 LE */
++	static const u8 req[5] = { 0x09, 0x04, 0x81, 0x01, 0xff };
++	u8 resp[16] = {};
++
++	return max77705_usbc_cmd(usbc, OPCODE_VDM_SET_REQ, req, sizeof(req),
++				 resp, 9);
++}
++
++static int max77705_usbc_vdm_send_dp_config(struct max77705_usbc *usbc, u8 pin)
++{
++	/* 2 VDOs, ACK=1 -> 0x0a; VDM Header 0xFF018111 LE; Config VDO: UFP_D(2)|DP1.3(4)=0x06, pin in byte 1 */
++	u8 req[9] = { 0x0a, 0x11, 0x81, 0x01, 0xff, 0x06, pin, 0x00, 0x00 };
++	u8 resp[16] = {};
++
++	return max77705_usbc_cmd(usbc, OPCODE_VDM_SET_REQ, req, sizeof(req),
++				 resp, 13);
++}
++
++static void max77705_usbc_dp_hpd_work(struct work_struct *work)
++{
++	struct max77705_usbc *usbc = container_of(work, struct max77705_usbc,
++						  dp_hpd_work.work);
++
++	mutex_lock(&usbc->state_lock);
++	if (usbc->dp_svid == DP_SVID && usbc->dp_pin_sent &&
++	    usbc->dp_hpd && !usbc->dp_active) {
++		dev_info(usbc->dev, "DP_CONFIGURE ACK timeout fallback -> HPD=1\n");
++		max77705_usbc_set_dp(usbc, true, true);
++	}
++	mutex_unlock(&usbc->state_lock);
++}
++
++static void max77705_usbc_handle_dp_status(struct max77705_usbc *usbc,
++					   const u8 *resp, int len)
++{
++	u32 vdo;
++	bool hpd;
++	bool irq_hpd;
++	bool mfp;
++	u8 w_pin = 0;
++	u8 typec_pin = TYPEC_DP_STATE_D;
++	bool just_configured = false;
++
++	if (len < 11)
++		return;
++
++	vdo = resp[7] | (resp[8] << 8) | (resp[9] << 16) | (resp[10] << 24);
++	hpd = !!(vdo & BIT(7));
++	irq_hpd = !!(vdo & BIT(8));
++	mfp = !!(vdo & BIT(4));
++	usbc->dp_hpd = hpd;
++
++	dev_info(usbc->dev, "DP_STATUS/ATTN vdo=0x%08x hpd=%d irq=%d mfp=%d caps=0x%02x\n",
++		 vdo, hpd, irq_hpd, mfp, usbc->dp_pin_caps);
++
++	if (!usbc->dp_pin_sent && usbc->dp_svid == DP_SVID) {
++		u8 caps = usbc->dp_pin_caps;
++
++		if (usbc->force_dp_pin == DP_PIN_C) {
++			w_pin = DP_PIN_C;
++			typec_pin = TYPEC_DP_STATE_C;
++		} else if (usbc->force_dp_pin == DP_PIN_D) {
++			w_pin = DP_PIN_D;
++			typec_pin = TYPEC_DP_STATE_D;
++		} else if (mfp && (caps & DP_PIN_D)) {
++			w_pin = DP_PIN_D;
++			typec_pin = TYPEC_DP_STATE_D;
++		} else if (caps & DP_PIN_C) {
++			w_pin = DP_PIN_C;
++			typec_pin = TYPEC_DP_STATE_C;
++		} else if (caps & DP_PIN_D) {
++			w_pin = DP_PIN_D;
++			typec_pin = TYPEC_DP_STATE_D;
++		} else if (caps & DP_PIN_E) {
++			w_pin = DP_PIN_E;
++			typec_pin = TYPEC_DP_STATE_E;
++		} else {
++			w_pin = DP_PIN_C;
++			typec_pin = TYPEC_DP_STATE_C;
++		}
++
++		usbc->dp_selected_pin = typec_pin;
++		usbc->dp_pin_sent = true;
++		just_configured = true;
++		dev_info(usbc->dev, "DP sending CONFIGURE pin=0x%02x (state=%u)\n",
++			 w_pin, typec_pin);
++		/* Enable SBU/QMP mux before partner finishes DP_CONFIGURE, hold HPD until ACK */
++		max77705_usbc_set_dp(usbc, true, false);
++		max77705_usbc_vdm_send_dp_config(usbc, w_pin);
++	}
++
++	if (just_configured) {
++		if (hpd)
++			queue_delayed_work(usbc->wq, &usbc->dp_hpd_work,
++					   msecs_to_jiffies(80));
++		return;
++	}
++
++	if (hpd) {
++		cancel_delayed_work(&usbc->dp_hpd_work);
++		max77705_usbc_set_dp(usbc, true, true);
++	} else {
++		cancel_delayed_work(&usbc->dp_hpd_work);
++		max77705_usbc_set_dp(usbc, false, false);
++	}
++}
++
++static void max77705_usbc_vdm_fetch(struct max77705_usbc *usbc, u8 vdm_id,
++				    int rlen, const char *name)
++{
++	u8 resp[32] = {};
++	int ret, i;
++
++	ret = max77705_usbc_cmd(usbc, OPCODE_VDM_GET_RESP, &vdm_id, 1,
++				resp, rlen);
++	if (ret) {
++		dev_warn(usbc->dev, "VDM %s get failed: %d\n", name, ret);
++		return;
++	}
++
++	dev_info(usbc->dev, "VDM %s: %*ph\n", name, min(rlen, 16), resp);
++
++	switch (vdm_id) {
++	case VDM_ID_DISCOVER_SVIDS:
++		for (i = 7; i + 1 < rlen; i += 2) {
++			u16 svid = resp[i] | (resp[i + 1] << 8);
++
++			if (svid == DP_SVID) {
++				usbc->dp_svid = DP_SVID;
++				dev_info(usbc->dev, "VDM found DP SVID 0x%04x\n",
++					 svid);
++				break;
++			}
++		}
++		break;
++	case VDM_ID_DISCOVER_MODES:
++		if (usbc->dp_svid == DP_SVID && rlen >= 11) {
++			u32 vdo = resp[7] | (resp[8] << 8) |
++				  (resp[9] << 16) | (resp[10] << 24);
++			u8 dfp_pins = (vdo >> 8) & 0xff;
++			u8 ufp_pins = (vdo >> 16) & 0xff;
++
++			usbc->dp_pin_caps = ufp_pins ? ufp_pins : dfp_pins;
++			dev_info(usbc->dev, "VDM DP modes vdo=0x%08x pins=0x%02x\n",
++				 vdo, usbc->dp_pin_caps);
++			/*
++			 * Clear prior DP config state so a PD hard reset that
++			 * re-runs VDM discovery/enter always re-sends DP_CONFIGURE.
++			 */
++			usbc->dp_pin_sent = false;
++			usbc->dp_hpd = false;
++			if (usbc->dp_active || usbc->dp_mux_enabled)
++				max77705_usbc_set_dp(usbc, false, false);
++			max77705_usbc_vdm_send_enter(usbc);
++		}
++		break;
++	case VDM_ID_DP_STATUS:
++	case VDM_ID_ATTENTION:
++		max77705_usbc_handle_dp_status(usbc, resp, rlen);
++		break;
++	case VDM_ID_DP_CONFIGURE:
++		cancel_delayed_work(&usbc->dp_hpd_work);
++		if (usbc->dp_hpd) {
++			msleep(45);
++			max77705_usbc_set_dp(usbc, true, true);
++		}
++		break;
++	default:
++		break;
++	}
++}
++
++static void max77705_usbc_check_srccap(struct max77705_usbc *usbc)
++{
++	u8 resp[30] = {};
++	u8 num, sel, i, best_idx = 0;
++	int best_mv = 0, best_ma = 0;
++	int ret;
++
++	ret = max77705_usbc_cmd(usbc, OPCODE_CURRENT_SRCCAP, NULL, 0,
++				resp, sizeof(resp));
++	sel = (resp[0] >> 3) & 0x07;
++	num = min_t(u8, resp[0] & 0x07, 7);
++	dev_info(usbc->dev, "PD SRCCAP cmd ret=%d resp0=0x%02x sel=%u num=%u\n",
++		 ret, resp[0], sel, num);
++	if (ret)
++		return;
++	for (i = 0; i < num; i++) {
++		u32 pdo = resp[1 + i * 4] |
++			  (resp[2 + i * 4] << 8) |
++			  (resp[3 + i * 4] << 16) |
++			  (resp[4 + i * 4] << 24);
++		int mv, ma;
++
++		if ((pdo >> 30) != 0)
++			continue; /* Fixed PDO only */
++		mv = ((pdo >> 10) & 0x3ff) * 50;
++		ma = (pdo & 0x3ff) * 10;
++		dev_info(usbc->dev, "PD SRCCAP PDO%u: %dmV %dmA\n",
++			 i + 1, mv, ma);
++		if (mv >= 5000 && mv <= 9500) {
++			if (mv > best_mv || (mv == best_mv && ma > best_ma)) {
++				best_mv = mv;
++				best_ma = ma;
++				best_idx = i + 1;
++			}
++		}
++	}
++	if (best_idx) {
++		u8 req_res = 0;
++		int cap_ua = min(best_ma * 1000,
++				 best_mv >= 8500 ? 2000000 : 3000000);
++
++		/* Never round above PDO max; leave headroom for dock hub/HIDs. */
++		if (best_ma < 1500)
++			cap_ua = max(500000, cap_ua - 150000);
++		usbc->pd_mv = best_mv;
++		usbc->pd_ua = (cap_ua / 25000) * 25000;
++		if (!usbc->pd_active)
++			usbc->pd_active_jiffies = jiffies;
++		usbc->pd_active = true;
++		if (best_idx != sel) {
++			ret = max77705_usbc_cmd(usbc,
++						OPCODE_SRCCAP_REQUEST,
++						&best_idx, 1,
++						&req_res, 1);
++			dev_info(usbc->dev,
++				 "PD select PDO%u (%dmV %dmA) -> %d (0x%02x)\n",
++				 best_idx, best_mv, best_ma, ret, req_res);
++		} else {
++			max77705_usbc_set_input_limit(usbc, usbc->pd_ua);
++		}
++	}
++}
++
++static void max77705_usbc_handle_pd_power(struct max77705_usbc *usbc)
++{
++	unsigned int pd0 = 0, pd1 = 0;
++
++	if (regmap_read(usbc->regmap, USBC_REG_PD_STATUS0, &pd0))
++		return;
++	regmap_read(usbc->regmap, USBC_REG_PD_STATUS1, &pd1);
++	if (pd0)
++		dev_info(usbc->dev, "PD msg: 0x%02x (pd1=0x%02x)\n", pd0, pd1);
++
++	if (pd0 == PDMSG_VBUS_OFF || pd0 == PDMSG_PRSWAP_SRCTOSWAP ||
++	    pd0 == PDMSG_PRSWAP_SWAPTOSNK) {
++		usbc->vbus_suppressed = true;
++		max77705_usbc_set_vbus(usbc, false);
++		dev_info(usbc->dev, "PD msg 0x%02x: OTG VBUS OFF (swap to sink)\n", pd0);
++		return;
++	}
++	if (pd0 == PDMSG_VBUS_ON || pd0 == PDMSG_PRSWAP_SWAPTOSRC) {
++		usbc->vbus_suppressed = false;
++		max77705_usbc_set_vbus(usbc, true);
++		dev_info(usbc->dev, "PD msg 0x%02x: OTG VBUS ON\n", pd0);
++		return;
++	}
++
++	if (pd0 == PDMSG_SRC_CAP_RECEIVED) {
++		usbc->vbus_suppressed = true;
++		max77705_usbc_set_vbus(usbc, false);
++		max77705_usbc_check_srccap(usbc);
++	} else if (pd0 == PDMSG_PS_RDY_RECEIVED) {
++		usbc->vbus_suppressed = true;
++		max77705_usbc_set_vbus(usbc, false);
++		if (!usbc->pd_active)
++			max77705_usbc_check_srccap(usbc);
++		if (usbc->pd_active && usbc->pd_ua > 0) {
++			dev_info(usbc->dev, "PD PS_RDY: %dmV limit %dmA\n",
++				 usbc->pd_mv, usbc->pd_ua / 1000);
++			max77705_usbc_set_input_limit(usbc, usbc->pd_ua);
++		}
++	}
++}
++
++static void max77705_usbc_vdm_work(struct work_struct *work)
++{
++	struct max77705_usbc *usbc = container_of(work, struct max77705_usbc,
++						  vdm_work);
++	unsigned long flags;
++	unsigned int cc0 = 0;
++	bool attached = true;
++	u8 pd, vdm;
++
++	mutex_lock(&usbc->state_lock);
++	spin_lock_irqsave(&usbc->vdm_lock, flags);
++	pd = usbc->pending_pd;
++	vdm = usbc->pending_vdm;
++	usbc->pending_pd = 0;
++	usbc->pending_vdm = 0;
++	spin_unlock_irqrestore(&usbc->vdm_lock, flags);
++
++	if (pd & (PD_INT_PDMSG | PD_INT_PS_RDY))
++		max77705_usbc_handle_pd_power(usbc);
++
++	if (!regmap_read(usbc->regmap, USBC_REG_CC_STATUS0, &cc0) &&
++	    FIELD_GET(CC_STATUS0_CCSTAT, cc0) == CCSTAT_NONE)
++		attached = false;
++
++	if (attached) {
++		if (vdm & VDM_INT_DISCOVER_ID)
++			max77705_usbc_vdm_fetch(usbc, VDM_ID_DISCOVER_ID, 30, "ID");
++		if (vdm & VDM_INT_DISCOVER_SVIDS)
++			max77705_usbc_vdm_fetch(usbc, VDM_ID_DISCOVER_SVIDS, 30, "SVIDS");
++		if (vdm & VDM_INT_DISCOVER_MODES)
++			max77705_usbc_vdm_fetch(usbc, VDM_ID_DISCOVER_MODES, 11, "MODES");
++		if (vdm & VDM_INT_ENTER_MODE)
++			max77705_usbc_vdm_fetch(usbc, VDM_ID_ENTER_MODE, 7, "ENTER");
++		if (pd & PD_INT_VDM_DP_STATUS)
++			max77705_usbc_vdm_fetch(usbc, VDM_ID_DP_STATUS, 11, "DP_STATUS");
++		if (pd & PD_INT_VDM_DP_CONFIG)
++			max77705_usbc_vdm_fetch(usbc, VDM_ID_DP_CONFIGURE, 11, "DP_CFG");
++		if (pd & PD_INT_VDM_ATTENTION)
++			max77705_usbc_vdm_fetch(usbc, VDM_ID_ATTENTION, 11, "ATTN");
++	}
++
++	max77705_usbc_drain_irqs(usbc);
++	mutex_unlock(&usbc->state_lock);
++}
++
++static irqreturn_t max77705_usbc_irq(int irq, void *data)
++{
++	struct max77705_usbc *usbc = data;
++
++	return max77705_usbc_drain_irqs(usbc) ? IRQ_HANDLED : IRQ_NONE;
++}
++
++static ssize_t dp_mode_show(struct device *dev, struct device_attribute *attr,
++			    char *buf)
++{
++	struct max77705_usbc *usbc = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%d\n", usbc->dp_active ? 1 : 0);
++}
++
++static ssize_t dp_mode_store(struct device *dev, struct device_attribute *attr,
++			     const char *buf, size_t count)
++{
++	struct max77705_usbc *usbc = dev_get_drvdata(dev);
++	bool en;
++	int ret;
++
++	if (sysfs_streq(buf, "reprobe")) {
++		mutex_lock(&usbc->state_lock);
++		if (usbc->dp_active)
++			drm_connector_oob_hotplug_event(dev_fwnode(usbc->dev),
++							connector_status_connected);
++		mutex_unlock(&usbc->state_lock);
++		return count;
++	}
++
++	if (sysfs_streq(buf, "pinc") || sysfs_streq(buf, "pind")) {
++		u8 w_pin = sysfs_streq(buf, "pinc") ? DP_PIN_C : DP_PIN_D;
++		u8 t_pin = w_pin == DP_PIN_C ? TYPEC_DP_STATE_C : TYPEC_DP_STATE_D;
++
++		mutex_lock(&usbc->state_lock);
++		usbc->force_dp_pin = w_pin;
++		if (usbc->dp_svid == DP_SVID) {
++			max77705_usbc_set_dp(usbc, false, false);
++			msleep(80);
++			usbc->dp_selected_pin = t_pin;
++			usbc->dp_pin_sent = true;
++			max77705_usbc_set_dp(usbc, true, false);
++			max77705_usbc_vdm_send_dp_config(usbc, w_pin);
++			msleep(60);
++			if (usbc->dp_hpd)
++				max77705_usbc_set_dp(usbc, true, true);
++		}
++		mutex_unlock(&usbc->state_lock);
++		return count;
++	}
++
++	ret = kstrtobool(buf, &en);
++	if (ret)
++		return ret;
++
++	mutex_lock(&usbc->state_lock);
++	max77705_usbc_set_dp(usbc, en, en);
++	mutex_unlock(&usbc->state_lock);
++	return count;
++}
++
++static ssize_t dp_orient_show(struct device *dev, struct device_attribute *attr,
++			      char *buf)
++{
++	struct max77705_usbc *usbc = dev_get_drvdata(dev);
++	const char *s = usbc->last_orient == TYPEC_ORIENTATION_NORMAL ? "normal" :
++			usbc->last_orient == TYPEC_ORIENTATION_REVERSE ? "reverse" : "none";
++
++	return sysfs_emit(buf, "%s\n", s);
++}
++
++static ssize_t dp_orient_store(struct device *dev, struct device_attribute *attr,
++			       const char *buf, size_t count)
++{
++	struct max77705_usbc *usbc = dev_get_drvdata(dev);
++	enum typec_orientation orient;
++
++	if (sysfs_streq(buf, "normal"))
++		orient = TYPEC_ORIENTATION_NORMAL;
++	else if (sysfs_streq(buf, "reverse"))
++		orient = TYPEC_ORIENTATION_REVERSE;
++	else
++		return -EINVAL;
++
++	mutex_lock(&usbc->state_lock);
++	if (usbc->dp_active || usbc->dp_mux_enabled) {
++		mutex_unlock(&usbc->state_lock);
++		return -EBUSY;
++	}
++	if (usbc->port) {
++		bool bounce_host = (usbc->last_role == USB_ROLE_HOST &&
++				    orient != usbc->last_orient);
++
++		if (bounce_host) {
++			max77705_usbc_set_role(usbc, USB_ROLE_NONE);
++			msleep(60);
++		}
++		typec_set_orientation(usbc->port, orient);
++		if (usbc->sw)
++			typec_switch_set(usbc->sw, orient);
++		usbc->last_orient = orient;
++		if (bounce_host)
++			max77705_usbc_set_role(usbc, USB_ROLE_HOST);
++	}
++	mutex_unlock(&usbc->state_lock);
++	return count;
++}
++
++static DEVICE_ATTR_RW(dp_mode);
++static DEVICE_ATTR_RW(dp_orient);
++
++static struct attribute *max77705_usbc_attrs[] = {
++	&dev_attr_dp_mode.attr,
++	&dev_attr_dp_orient.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(max77705_usbc);
++
++static void max77705_usbc_cancel_work(void *data)
++{
++	struct max77705_usbc *usbc = data;
++
++	cancel_delayed_work_sync(&usbc->dp_hpd_work);
++	cancel_delayed_work_sync(&usbc->pr_swap_work);
++	cancel_delayed_work_sync(&usbc->host_poll_work);
++	cancel_work_sync(&usbc->vdm_work);
++	cancel_work_sync(&usbc->attach_work);
++	if (usbc->wq)
++		destroy_workqueue(usbc->wq);
++}
++
++static int max77705_usbc_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct max77705_usbc *usbc;
++	unsigned int hw, fw, fw_minor;
++	u8 junk[4];
++	int ret;
++
++	usbc = devm_kzalloc(dev, sizeof(*usbc), GFP_KERNEL);
++	if (!usbc)
++		return -ENOMEM;
++
++	usbc->dev = dev;
++	mutex_init(&usbc->cmd_lock);
++	mutex_init(&usbc->state_lock);
++	mutex_init(&usbc->irq_lock);
++	spin_lock_init(&usbc->vdm_lock);
++	init_completion(&usbc->cmd_done);
++	usbc->wq = alloc_ordered_workqueue("%s", WQ_MEM_RECLAIM, dev_name(dev));
++	if (!usbc->wq)
++		return -ENOMEM;
++	usbc->last_orient = TYPEC_ORIENTATION_NONE;
++	INIT_WORK(&usbc->attach_work, max77705_usbc_attach_work);
++	INIT_WORK(&usbc->vdm_work, max77705_usbc_vdm_work);
++	INIT_DELAYED_WORK(&usbc->host_poll_work, max77705_usbc_host_poll_work);
++	INIT_DELAYED_WORK(&usbc->pr_swap_work, max77705_usbc_pr_swap_work);
++	INIT_DELAYED_WORK(&usbc->dp_hpd_work, max77705_usbc_dp_hpd_work);
++	i2c_set_clientdata(client, usbc);
++
++	/* Registered before the IRQ, so it runs after the IRQ is freed. */
++	ret = devm_add_action(dev, max77705_usbc_cancel_work, usbc);
++	if (ret)
++		return ret;
++
++	usbc->regmap = devm_regmap_init_i2c(client, &max77705_usbc_regmap_config);
++	if (IS_ERR(usbc->regmap))
++		return dev_err_probe(dev, PTR_ERR(usbc->regmap), "regmap\n");
++
++	ret = regmap_read(usbc->regmap, USBC_REG_HW_REV, &hw);
++	if (!ret)
++		ret = regmap_read(usbc->regmap, USBC_REG_FW_REV, &fw);
++	if (!ret)
++		ret = regmap_read(usbc->regmap, USBC_REG_FW_MINOR, &fw_minor);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot read revision\n");
++
++	dev_info(dev, "MAX77705 USBC hw 0x%02x fw %02x.%02x\n", hw, fw, fw_minor);
++
++	/* Hardware reset USBC block so stale WATER/CC states never persist. */
++	regmap_write(usbc->regmap, 0x80, 0x0f);
++	msleep(120);
++
++	/* Mask everything, drop stale events, then unmask what we handle. */
++	regmap_write(usbc->regmap, USBC_REG_UIC_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_CC_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_PD_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_VDM_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_PD_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_VDM_INT_M, 0xff);
++	regmap_bulk_read(usbc->regmap, USBC_REG_UIC_INT, junk, sizeof(junk));
++
++	usbc->vbus = devm_regulator_get_optional(dev, "vbus");
++	if (IS_ERR(usbc->vbus)) {
++		if (PTR_ERR(usbc->vbus) == -ENODEV)
++			usbc->vbus = NULL;
++		else
++			return dev_err_probe(dev, PTR_ERR(usbc->vbus),
++					     "cannot get OTG vbus regulator\n");
++	}
++
++	usbc->role_sw = fwnode_usb_role_switch_get(dev_fwnode(dev));
++	if (IS_ERR(usbc->role_sw))
++		return dev_err_probe(dev, PTR_ERR(usbc->role_sw),
++				     "cannot get usb role switch\n");
++	usbc->last_role = USB_ROLE_NONE;
++
++	usbc->sw = fwnode_typec_switch_get(dev_fwnode(dev));
++	if (IS_ERR(usbc->sw)) {
++		if (PTR_ERR(usbc->sw) == -EPROBE_DEFER) {
++			usb_role_switch_put(usbc->role_sw);
++			return -EPROBE_DEFER;
++		}
++		usbc->sw = NULL;
++	}
++
++	usbc->mux = fwnode_typec_mux_get(dev_fwnode(dev));
++	if (IS_ERR(usbc->mux)) {
++		if (PTR_ERR(usbc->mux) == -EPROBE_DEFER) {
++			typec_switch_put(usbc->sw);
++			usb_role_switch_put(usbc->role_sw);
++			return -EPROBE_DEFER;
++		}
++		usbc->mux = NULL;
++	}
++
++	usbc->bridge = devm_drm_dp_hpd_bridge_alloc(dev, dev->of_node);
++	if (IS_ERR(usbc->bridge)) {
++		typec_mux_put(usbc->mux);
++		typec_switch_put(usbc->sw);
++		usb_role_switch_put(usbc->role_sw);
++		return dev_err_probe(dev, PTR_ERR(usbc->bridge),
++				     "cannot alloc dp hpd bridge\n");
++	}
++	ret = devm_drm_dp_hpd_bridge_add(dev, usbc->bridge);
++	if (ret) {
++		typec_mux_put(usbc->mux);
++		typec_switch_put(usbc->sw);
++		usb_role_switch_put(usbc->role_sw);
++		return dev_err_probe(dev, ret, "cannot add dp hpd bridge\n");
++	}
++
++	{
++		struct typec_capability typec_cap = {
++			.type = TYPEC_PORT_DRP,
++			.data = TYPEC_PORT_DRD,
++			.revision = 0x0120,
++			.pd_revision = 0x0300,
++			.orientation_aware = true,
++		};
++		struct typec_altmode_desc dp_desc = {
++			.svid = USB_TYPEC_DP_SID,
++			.mode = 1,
++			.vdo = 0x00001c46,
++		};
++
++		usbc->port = typec_register_port(dev, &typec_cap);
++		if (IS_ERR(usbc->port)) {
++			typec_mux_put(usbc->mux);
++			typec_switch_put(usbc->sw);
++			usb_role_switch_put(usbc->role_sw);
++			return dev_err_probe(dev, PTR_ERR(usbc->port),
++					     "cannot register typec port\n");
++		}
++		usbc->dp_alt = typec_port_register_altmode(usbc->port, &dp_desc);
++		if (IS_ERR(usbc->dp_alt))
++			usbc->dp_alt = NULL;
++	}
++
++	usbc->irq = client->irq;
++	if (usbc->irq > 0) {
++		ret = devm_request_threaded_irq(dev, usbc->irq, NULL,
++						max77705_usbc_irq, IRQF_ONESHOT,
++						dev_name(dev), usbc);
++		if (ret) {
++			typec_unregister_port(usbc->port);
++			usb_role_switch_put(usbc->role_sw);
++			return dev_err_probe(dev, ret, "cannot request IRQ\n");
++		}
++
++		ret = regmap_write(usbc->regmap, USBC_REG_UIC_INT_M,
++				   (u8)~UIC_INT_USED);
++		if (!ret)
++			ret = regmap_write(usbc->regmap, USBC_REG_CC_INT_M,
++					   (u8)~CC_INT_USED);
++		if (!ret)
++			ret = regmap_write(usbc->regmap, USBC_REG_PD_INT_M, 0x00);
++		if (!ret)
++			ret = regmap_write(usbc->regmap, USBC_REG_VDM_INT_M, 0x00);
++		if (ret) {
++			typec_unregister_port(usbc->port);
++			usb_role_switch_put(usbc->role_sw);
++			return dev_err_probe(dev, ret, "cannot unmask IRQs\n");
++		}
++	} else {
++		dev_warn(dev, "no IRQ, attach changes will not be seen\n");
++	}
++
++	/* Disable false Water Detect (SBU AUX triggers it), enable DRP & AltMode. */
++	if (usbc->irq > 0) {
++		u8 woff = 0x02;
++		u8 drp = BIT(4) | BIT(3) | BIT(0);
++
++		max77705_usbc_cmd(usbc, OPCODE_FACTORY_TEST, &woff, 1, NULL, 0);
++		max77705_usbc_cmd(usbc, OPCODE_CCCTRL1_W, &drp, 1, NULL, 0);
++		max77705_usbc_enable_altmode(usbc, ALTMODE_ENABLE_SRC_VDM);
++		usbc->altmode_on = true;
++	}
++
++	/* Bring the switch up to date now, then follow attach events. */
++	schedule_work(&usbc->attach_work);
++	flush_work(&usbc->attach_work);
++
++	if (usbc->irq > 0)
++		max77705_usbc_drain_irqs(usbc);
++
++	return 0;
++}
++
++static void max77705_usbc_remove(struct i2c_client *client)
++{
++	struct max77705_usbc *usbc = i2c_get_clientdata(client);
++
++	regmap_write(usbc->regmap, USBC_REG_UIC_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_CC_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_PD_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_VDM_INT_M, 0xff);
++	max77705_usbc_set_dp(usbc, false, false);
++	max77705_usbc_set_vbus(usbc, false);
++	if (usbc->dp_alt)
++		typec_unregister_altmode(usbc->dp_alt);
++	if (usbc->port)
++		typec_unregister_port(usbc->port);
++	typec_mux_put(usbc->mux);
++	typec_switch_put(usbc->sw);
++	if (usbc->role_sw)
++		usb_role_switch_put(usbc->role_sw);
++}
++
++static const struct of_device_id max77705_usbc_of_match[] = {
++	{ .compatible = "maxim,max77705-usbc" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, max77705_usbc_of_match);
++
++static const struct i2c_device_id max77705_usbc_id[] = {
++	{ "max77705-usbc" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, max77705_usbc_id);
++
++static void max77705_usbc_shutdown(struct i2c_client *client)
++{
++	struct max77705_usbc *usbc = i2c_get_clientdata(client);
++
++	if (!usbc)
++		return;
++
++	regmap_write(usbc->regmap, USBC_REG_UIC_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_CC_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_PD_INT_M, 0xff);
++	regmap_write(usbc->regmap, USBC_REG_VDM_INT_M, 0xff);
++
++	cancel_delayed_work_sync(&usbc->dp_hpd_work);
++	cancel_delayed_work_sync(&usbc->pr_swap_work);
++	cancel_delayed_work_sync(&usbc->host_poll_work);
++	cancel_work_sync(&usbc->vdm_work);
++	cancel_work_sync(&usbc->attach_work);
++
++	mutex_lock(&usbc->state_lock);
++	max77705_usbc_set_dp(usbc, false, false);
++	max77705_usbc_set_vbus(usbc, false);
++	if (usbc->altmode_on && usbc->irq > 0) {
++		max77705_usbc_enable_altmode(usbc, ALTMODE_ENABLE_SRCCAP);
++		usbc->altmode_on = false;
++	}
++	mutex_unlock(&usbc->state_lock);
++}
++
++static struct i2c_driver max77705_usbc_driver = {
++	.driver = {
++		.name = "max77705-usbc",
++		.of_match_table = max77705_usbc_of_match,
++		.dev_groups = max77705_usbc_groups,
++	},
++	.probe = max77705_usbc_probe,
++	.remove = max77705_usbc_remove,
++	.shutdown = max77705_usbc_shutdown,
++	.id_table = max77705_usbc_id,
++};
++module_i2c_driver(max77705_usbc_driver);
++
++MODULE_DESCRIPTION("Maxim MAX77705 USB Type-C / MUIC driver");
++MODULE_LICENSE("GPL");
+diff --git a/include/linux/power/max77705_charger.h b/include/linux/power/max77705_charger.h
+--- a/include/linux/power/max77705_charger.h
++++ b/include/linux/power/max77705_charger.h
+@@ -9,6 +9,7 @@
+ #ifndef __MAX77705_CHARGER_H
+ #define __MAX77705_CHARGER_H __FILE__
+ 
++#include <linux/mutex.h>
+ #include <linux/regmap.h>
+ 
+ /* MAX77705_CHG_REG_CHG_INT */
+@@ -188,6 +189,8 @@
+ 	struct workqueue_struct *wqueue;
+ 	struct work_struct	chgin_work;
+ 	struct power_supply	*psy_chg;
++	struct mutex		mode_lock;
++	bool			otg_enabled;
+ };
+ 
+ #endif /* __MAX77705_CHARGER_H */
+diff --git a/net/mac80211/airtime.c b/net/mac80211/airtime.c
+--- a/net/mac80211/airtime.c
++++ b/net/mac80211/airtime.c
+@@ -632,6 +632,22 @@
+ 	if (!ri || !sband)
+ 	    return false;
+ 
++	/*
++	 * ieee80211_get_rate_duration() only handles these widths. Drivers
++	 * may also report e.g. HE/EHT RU allocations, which cannot be used
++	 * to estimate airtime here.
++	 */
++	switch (ri->bw) {
++	case RATE_INFO_BW_20:
++	case RATE_INFO_BW_40:
++	case RATE_INFO_BW_80:
++	case RATE_INFO_BW_160:
++	case RATE_INFO_BW_320:
++		break;
++	default:
++		return false;
++	}
++
+ 	stat->bw = ri->bw;
+ 	stat->nss = ri->nss;
+ 	stat->rate_idx = ri->mcs;
+@@ -770,6 +786,8 @@
+ 		return ieee80211_calc_rx_airtime(hw, &stat, len) * 1024;
+ 
+ 	duration = ieee80211_get_rate_duration(hw, &stat, &overhead);
++	if (!duration)
++		return 0;
+ 
+ 	/*
+ 	 * Assume that HT/VHT transmission on any AC except VO will
+diff --git a/net/mac80211/tdls.c b/net/mac80211/tdls.c
+--- a/net/mac80211/tdls.c
++++ b/net/mac80211/tdls.c
+@@ -2021,7 +2021,7 @@
+ ieee80211_process_tdls_channel_switch(struct ieee80211_sub_if_data *sdata,
+ 				      struct sk_buff *skb)
+ {
+-	struct ieee80211_tdls_data *tf = (void *)skb->data;
++	struct ieee80211_tdls_data *tf;
+ 	struct wiphy *wiphy = sdata->local->hw.wiphy;
+ 
+ 	lockdep_assert_wiphy(wiphy);
+@@ -2037,6 +2037,7 @@
+ 	 * The packet/size was already validated by mac80211 Rx path, only look
+ 	 * at the action type.
+ 	 */
++	tf = (void *)skb->data;
+ 	switch (tf->action_code) {
+ 	case WLAN_TDLS_CHANNEL_SWITCH_REQUEST:
+ 		ieee80211_process_tdls_channel_switch_req(sdata, skb);
+diff --git a/net/qrtr/af_qrtr.c b/net/qrtr/af_qrtr.c
+--- a/net/qrtr/af_qrtr.c
++++ b/net/qrtr/af_qrtr.c
+@@ -122,6 +122,7 @@
+  * @qrtr_tx_flow: xarray of qrtr_tx_flow, keyed by node << 32 | port
+  * @qrtr_tx_lock: lock for qrtr_tx_flow inserts
+  * @hello_sent: hello packet send successful
++ * @hello_rcvd: remote has sent a hello packet
+  * @rx_queue: receive queue
+  * @item: list item for broadcast list
+  * @say_hello: delayed work for sending hello packet
+@@ -136,6 +137,7 @@
+ 	struct mutex qrtr_tx_lock; /* for qrtr_tx_flow */
+ 
+ 	bool hello_sent;
++	bool hello_rcvd;
+ 
+ 	struct sk_buff_head rx_queue;
+ 	struct list_head item;
+@@ -350,8 +352,7 @@
+ 	int rc, confirm_rx;
+ 
+ 	mutex_lock(&node->ep_lock);
+-	if (!node->hello_sent && type != QRTR_TYPE_HELLO &&
+-	    READ_ONCE(node->nid) == QRTR_EP_NID_AUTO) {
++	if (!node->hello_sent && type != QRTR_TYPE_HELLO) {
+ 		mutex_unlock(&node->ep_lock);
+ 		kfree_skb(skb);
+ 		return -EAGAIN;
+@@ -542,6 +543,11 @@
+ 		qrtr_node_assign(node, le32_to_cpu(pkt->server.node));
+ 	}
+ 
++	if (cb->type == QRTR_TYPE_HELLO) {
++		/* Pairs with smp_load_acquire() in qrtr_hello_work() */
++		smp_store_release(&node->hello_rcvd, true);
++	}
++
+ 	if (cb->type == QRTR_TYPE_RESUME_TX) {
+ 		qrtr_tx_resume(node, skb);
+ 	} else {
+@@ -600,6 +606,8 @@
+ 	struct qrtr_node *node;
+ 	struct qrtr_sock *ctrl;
+ 	struct sk_buff *skb;
++	bool hello_sent;
++	int rc = 0;
+ 
+ 	node = container_of(to_delayed_work(work), struct qrtr_node, say_hello);
+ 
+@@ -610,17 +618,45 @@
+ 		return;
+ 	}
+ 
+-	skb = qrtr_alloc_ctrl_packet(&pkt, GFP_KERNEL);
+-	if (!skb) {
+-		qrtr_port_put(ctrl);
+-		schedule_delayed_work(&node->say_hello, msecs_to_jiffies(100));
+-		return;
++	mutex_lock(&node->ep_lock);
++	hello_sent = node->hello_sent;
++	mutex_unlock(&node->ep_lock);
++
++	from.sq_node = qrtr_local_nid;
++	if (!hello_sent) {
++		skb = qrtr_alloc_ctrl_packet(&pkt, GFP_KERNEL);
++		if (!skb)
++			goto retry;
++
++		pkt->cmd = cpu_to_le32(QRTR_TYPE_HELLO);
++		to.sq_node = node->nid;
++		if (qrtr_node_enqueue(node, skb, QRTR_TYPE_HELLO, &from, &to))
++			goto out;
+ 	}
+ 
++	/* Pairs with smp_store_release() in qrtr_endpoint_post() */
++	if (!smp_load_acquire(&node->hello_rcvd))
++		goto out;
++
++	skb = qrtr_alloc_ctrl_packet(&pkt, GFP_KERNEL);
++	if (!skb)
++		goto retry;
++
+ 	pkt->cmd = cpu_to_le32(QRTR_TYPE_HELLO);
+-	from.sq_node = qrtr_local_nid;
+-	to.sq_node = node->nid;
+-	qrtr_node_enqueue(node, skb, QRTR_TYPE_HELLO, &from, &to);
++	to.sq_node = READ_ONCE(node->nid);
++
++	mutex_lock(&node->ep_lock);
++	if (node->ep)
++		rc = qrtr_local_enqueue(NULL, skb, QRTR_TYPE_HELLO, &to, &from);
++	else
++		kfree_skb(skb);
++	mutex_unlock(&node->ep_lock);
++	if (!rc)
++		goto out;
++
++retry:
++	schedule_delayed_work(&node->say_hello, msecs_to_jiffies(100));
++out:
+ 	qrtr_port_put(ctrl);
+ }
+ 
+diff --git a/net/wireless/reg.c b/net/wireless/reg.c
+--- a/net/wireless/reg.c
++++ b/net/wireless/reg.c
+@@ -679,6 +679,9 @@
+ 	/* mandatory fields */
+ 	if (rule->len < offsetofend(struct fwdb_rule, max_bw))
+ 		return false;
++	/* the rule must lie entirely within the database */
++	if ((u8 *)rule + rule->len > data + size)
++		return false;
+ 	if (rule->len >= offsetofend(struct fwdb_rule, wmm_ptr)) {
+ 		u32 wmm_ptr = be16_to_cpu(rule->wmm_ptr) << 2;
+ 		struct fwdb_wmm_rule *wmm;
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -393,6 +393,7 @@
+ 	struct q6core_svc_api_info ainfo;
+ 	struct mutex lock;
+ 	struct aprv2_ibasic_rsp_result_t result;
++	uint32_t vote_result;
+ 	wait_queue_head_t wait;
+ 	struct list_head port_list;
+ 	spinlock_t port_list_lock;
+@@ -1010,13 +1011,14 @@
+ 	const struct aprv2_ibasic_rsp_result_t *res;
+ 	const struct apr_hdr *hdr = &data->hdr;
+ 	struct q6afe_port *port;
++	uint32_t *vote_res;
+ 
+ 	if (!data->payload_size)
+ 		return 0;
+ 
+-	res = data->payload;
+ 	switch (hdr->opcode) {
+ 	case APR_BASIC_RSP_RESULT: {
++		res = data->payload;
+ 		if (res->status) {
+ 			dev_err(afe->dev, "cmd = 0x%x returned error = 0x%x\n",
+ 				res->opcode, res->status);
+@@ -1043,8 +1045,10 @@
+ 	}
+ 		break;
+ 	case AFE_CMD_RSP_REMOTE_LPASS_CORE_HW_VOTE_REQUEST:
++		vote_res = data->payload;
+ 		afe->result.opcode = hdr->opcode;
+-		afe->result.status = res->status;
++		afe->result.status = 0;
++		afe->vote_result = *vote_res;
+ 		wake_up(&afe->wait);
+ 		break;
+ 	default:
+@@ -1955,6 +1959,8 @@
+ 			       AFE_CMD_RSP_REMOTE_LPASS_CORE_HW_VOTE_REQUEST);
+ 	if (ret)
+ 		dev_err(afe->dev, "AFE failed to vote (%d)\n", hw_block_id);
++	else
++		*client_handle = afe->vote_result;
+ 
+ 	return ret;
+ }
+diff --git a/sound/soc/qcom/qdsp6/q6apm-dai.c b/sound/soc/qcom/qdsp6/q6apm-dai.c
+--- a/sound/soc/qcom/qdsp6/q6apm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6apm-dai.c
+@@ -498,11 +498,15 @@
+ 		ptr = bytes_to_frames(runtime, index);
+ 		return ptr;
+ 	}
+-	ptr = q6apm_get_hw_pointer(prtd->graph, substream->stream) * runtime->period_size;
+-	if (ptr)
+-		return ptr - 1;
++	/*
++	 * The hw pointer counts the period buffers the DSP has returned in
++	 * this lap, 1..periods. A full lap is the start of the ring again:
++	 * report 0 rather than one frame less, so that the position of a
++	 * drained buffer reaches appl_ptr and ALSA sees the underrun.
++	 */
++	ptr = q6apm_get_hw_pointer(prtd->graph, substream->stream) % runtime->periods;
+ 
+-	return 0;
++	return ptr * runtime->period_size;
+ }
+ 
+ static int q6apm_dai_hw_params(struct snd_soc_component *component,
+diff --git a/sound/soc/qcom/qdsp6/q6apm.c b/sound/soc/qcom/qdsp6/q6apm.c
+--- a/sound/soc/qcom/qdsp6/q6apm.c
++++ b/sound/soc/qcom/qdsp6/q6apm.c
+@@ -283,6 +283,7 @@
+ 	mutex_lock(&graph->lock);
+ 
+ 	data->dsp_buf = 0;
++	atomic_set(&data->hw_ptr, 0);
+ 
+ 	if (data->buf) {
+ 		mutex_unlock(&graph->lock);
+@@ -319,15 +320,15 @@
+ }
+ EXPORT_SYMBOL_GPL(q6apm_alloc_fragments);
+ 
+-static int __q6apm_unmap_memory_fixed_region(struct device *dev, unsigned int graph_id,
++static int __q6apm_unmap_memory_fixed_region(struct q6apm *apm, unsigned int graph_id,
+ 					     bool is_pos_buf)
+ {
+ 	struct apm_cmd_shared_mem_unmap_regions *cmd;
+-	struct q6apm *apm = dev_get_drvdata(dev->parent);
+ 	struct audioreach_graph_info *info;
+ 	uint32_t mem_map_handle;
++	uint32_t pos_mask = is_pos_buf ? APM_MMAP_TOKEN_MAP_TYPE_POS_BUF : 0;
+ 	struct gpr_pkt *pkt __free(kfree) = audioreach_alloc_apm_cmd_pkt(sizeof(*cmd),
+-						APM_CMD_SHARED_MEM_UNMAP_REGIONS, graph_id);
++					APM_CMD_SHARED_MEM_UNMAP_REGIONS, (graph_id | pos_mask));
+ 	if (IS_ERR(pkt))
+ 		return PTR_ERR(pkt);
+ 
+@@ -354,13 +355,15 @@
+ 
+ int q6apm_unmap_memory_fixed_region(struct device *dev, unsigned int graph_id)
+ {
+-	return __q6apm_unmap_memory_fixed_region(dev, graph_id, false);
++	return __q6apm_unmap_memory_fixed_region(dev_get_drvdata(dev->parent),
++						 graph_id, false);
+ }
+ EXPORT_SYMBOL_GPL(q6apm_unmap_memory_fixed_region);
+ 
+ int q6apm_unmap_pos_buffer(struct device *dev, unsigned int graph_id)
+ {
+-	return __q6apm_unmap_memory_fixed_region(dev, graph_id, true);
++	return __q6apm_unmap_memory_fixed_region(dev_get_drvdata(dev->parent),
++						 graph_id, true);
+ }
+ EXPORT_SYMBOL_GPL(q6apm_unmap_pos_buffer);
+ 
+@@ -843,6 +846,21 @@
+ 
+ static void q6apm_audio_remove(struct snd_soc_component *component)
+ {
++	struct q6apm *apm = dev_get_drvdata(component->dev);
++	struct audioreach_graph_info *info;
++	int id;
++
++	/*
++	 * The card core removes components before freeing the PCMs, so
++	 * q6apm-dai's pcm_free() runs after the topology (and graph_info)
++	 * is gone and can no longer unmap. Release the DSP mappings here,
++	 * otherwise the next pcm_new() fails to map the same buffer again.
++	 */
++	idr_for_each_entry(&apm->graph_info_idr, info, id) {
++		__q6apm_unmap_memory_fixed_region(apm, id, false);
++		__q6apm_unmap_memory_fixed_region(apm, id, true);
++	}
++
+ 	/* remove topology */
+ 	snd_soc_tplg_component_remove(component);
+ }
+@@ -866,8 +884,6 @@
+ 	if (!apm)
+ 		return -ENOMEM;
+ 
+-	dev_set_drvdata(dev, apm);
+-
+ 	mutex_init(&apm->lock);
+ 	apm->dev = dev;
+ 	apm->gdev = gdev;
+@@ -881,6 +897,7 @@
+ 
+ 	idr_init(&apm->modules_idr);
+ 
++	dev_set_drvdata(dev, apm);
+ 	g_apm = apm;
+ 
+ 	q6apm_get_apm_state(apm);
+@@ -924,6 +941,9 @@
+ 	const struct gpr_hdr *hdr = &data->hdr;
+ 	int graph_id, is_pos_buf;
+ 
++	if (!apm)
++		return 0;
++
+ 	result = data->payload;
+ 
+ 	switch (hdr->opcode) {
+@@ -952,17 +972,23 @@
+ 			wake_up(&apm->wait);
+ 			break;
+ 		case APM_CMD_SHARED_MEM_UNMAP_REGIONS:
+-			apm->result.opcode = hdr->opcode;
+-			apm->result.status = 0;
+-			rsp = data->payload;
+-
+-			info = idr_find(&apm->graph_info_idr, hdr->token);
+-			if (info)
+-				info->mem_map_handle = 0;
+-			else
++			apm->result.opcode = result->opcode;
++			apm->result.status = result->status;
++			if (result->status)
+ 				dev_err(dev, "Error (%d) Processing 0x%08x cmd\n", result->status,
+ 					result->opcode);
+ 
++			graph_id = hdr->token & APM_MMAP_TOKEN_GID_MASK;
++			is_pos_buf = hdr->token & APM_MMAP_TOKEN_MAP_TYPE_POS_BUF;
++
++			info = idr_find(&apm->graph_info_idr, graph_id);
++			if (info && !result->status) {
++				if (is_pos_buf)
++					info->pos_buf_mem_map_handle = 0;
++				else
++					info->mem_map_handle = 0;
++			}
++
+ 			wake_up(&apm->wait);
+ 			break;
+ 		default:
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -485,11 +485,10 @@
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
+ 	snd_pcm_uframes_t ptr;
+ 
+-	ptr = q6asm_get_hw_pointer(prtd->audio_client, substream->stream) * runtime->period_size;
+-	if (ptr)
+-		return ptr - 1;
++	/* a full lap of period buffers is the start of the ring again */
++	ptr = q6asm_get_hw_pointer(prtd->audio_client, substream->stream) % runtime->periods;
+ 
+-	return 0;
++	return ptr * runtime->period_size;
+ }
+ 
+ static int q6asm_dai_hw_params(struct snd_soc_component *component,
+diff --git a/sound/soc/qcom/qdsp6/q6prm.c b/sound/soc/qcom/qdsp6/q6prm.c
+--- a/sound/soc/qcom/qdsp6/q6prm.c
++++ b/sound/soc/qcom/qdsp6/q6prm.c
+@@ -192,6 +192,9 @@
+ 	const struct gpr_ibasic_rsp_result_t *result;
+ 	const struct gpr_hdr *hdr = &data->hdr;
+ 
++	if (!prm)
++		return 0;
++
+ 	switch (hdr->opcode) {
+ 	case PRM_CMD_RSP_REQUEST_HW_RSC:
+ 	case PRM_CMD_RSP_RELEASE_HW_RSC:
+diff --git a/sound/soc/qcom/qdsp6/topology.c b/sound/soc/qcom/qdsp6/topology.c
+--- a/sound/soc/qcom/qdsp6/topology.c
++++ b/sound/soc/qcom/qdsp6/topology.c
+@@ -312,22 +312,37 @@
+ 
+ 	for (sz = 0; sz < le32_to_cpu(private->size); ) {
+ 		const struct snd_soc_tplg_vendor_array *mod_array;
++		u32 array_size;
+ 
+ 		mod_array = (struct snd_soc_tplg_vendor_array *)((u8 *)private->array + sz);
++		array_size = le32_to_cpu(mod_array->size);
++
+ 		if (le32_to_cpu(mod_array->type) == SND_SOC_AR_TPLG_MODULE_CFG_TYPE) {
+ 			struct audioreach_module_priv_data *pdata;
++			u32 nwords;
++
++			/* size is the byte count of the __le32 data[] */
++			nwords = array_size / sizeof(__le32);
++
++			/* the blob must lie within the private data */
++			if (sizeof(*pdata) + (u64)array_size >
++			    le32_to_cpu(private->size) - sz)
++				return ERR_PTR(-EINVAL);
+ 
+-			pdata = kzalloc_flex(*pdata, data,
+-					     le32_to_cpu(mod_array->size));
++			pdata = kzalloc_flex(*pdata, data, nwords);
+ 			if (!pdata)
+ 				return ERR_PTR(-ENOMEM);
+ 
+-			memcpy(pdata, ((u8 *)private->data + sz), struct_size(pdata, data,
+-						le32_to_cpu(mod_array->size)));
++			memcpy(pdata, ((u8 *)private->data + sz),
++			       struct_size(pdata, data, nwords));
+ 			return pdata;
+ 		}
+ 
+-		sz = sz + le32_to_cpu(mod_array->size);
++		/* a zero size would never advance the walk */
++		if (!array_size)
++			return ERR_PTR(-EINVAL);
++
++		sz = sz + array_size;
+ 	}
+ 
+ 	return NULL;
+@@ -611,6 +626,12 @@
+ 		return mod ? PTR_ERR(mod) : -ENODEV;
+ 
+ 	mod->data = audioreach_get_module_priv_data(&tplg_w->priv);
++	if (IS_ERR(mod->data)) {
++		int rc = PTR_ERR(mod->data);
++
++		mod->data = NULL;
++		return rc;
++	}
+ 
+ 	dobj = &w->dobj;
+ 	dobj->private = mod;
+diff --git a/sound/soc/qcom/sm8250.c b/sound/soc/qcom/sm8250.c
+--- a/sound/soc/qcom/sm8250.c
++++ b/sound/soc/qcom/sm8250.c
+@@ -251,6 +251,9 @@
+ 			return ret;
+ 
+ 		if (codec_dai->component && codec_dai->component->driver &&
++		    codec_dai->component->driver->name &&
++		    !strcmp(codec_dai->component->driver->name,
++			    "cs35l41-codec") &&
+ 		    codec_dai->component->driver->set_sysclk) {
+ 			ret = snd_soc_component_set_sysclk(codec_dai->component,
+ 							   CS35L41_CLKID_SCLK,
