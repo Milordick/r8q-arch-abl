@@ -52,7 +52,7 @@ Read this list before touching the phone:
 All host commands below run from the repository root.
 
 ```sh
-git clone <URL-of-this-repository> r8q-arch-abl
+git clone https://github.com/Milordick/r8q-arch-abl.git r8q-arch-abl
 cd r8q-arch-abl
 ```
 

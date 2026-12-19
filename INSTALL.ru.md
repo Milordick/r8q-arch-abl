@@ -51,7 +51,7 @@ ADB; перед первым запуском Arch он заменяется н�
 Все команды на хосте ниже выполняются из корня репозитория.
 
 ```sh
-git clone <URL-этого-репозитория> r8q-arch-abl
+git clone https://github.com/Milordick/r8q-arch-abl.git r8q-arch-abl
 cd r8q-arch-abl
 ```
 
