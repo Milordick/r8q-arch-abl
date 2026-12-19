@@ -562,6 +562,9 @@ Download Mode и повторите, либо добавьте `--usb-backend vc
 - Апстрим-проекты: Linux kernel, Arch Linux ARM, Mesa/freedreno, BlueZ,
   PipeWire, NetworkManager, Hyprland, Quickshell / end-4 `dots-hyprland` и
   LineageOS Recovery (используется только как временный root-ADB bootstrap).
+- [Arch Linux](https://archlinux.org/) — эмблема проекта использует
+  официальный логотип Arch Linux из [Arch artwork](https://archlinux.org/artwork/)
+  (см. [`assets/README.md`](assets/README.md)).
 
 ## 12. Отказ от ответственности
 

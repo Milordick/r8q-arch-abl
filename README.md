@@ -554,6 +554,9 @@ critical Download Mode steps are in [`INSTALL.md`](INSTALL.md) §11.4.
 - Upstream projects: Linux kernel, Arch Linux ARM, Mesa/freedreno, BlueZ,
   PipeWire, NetworkManager, Hyprland, Quickshell / end-4 `dots-hyprland`, and
   LineageOS Recovery (used only as a temporary root-ADB bootstrap).
+- [Arch Linux](https://archlinux.org/) — the project emblem uses the official
+  Arch Linux logo mark from [Arch artwork](https://archlinux.org/artwork/)
+  (see [`assets/README.md`](assets/README.md)).
 
 ## 12. Disclaimer
 
@@ -1096,6 +1099,9 @@ Download Mode и повторите, либо добавьте `--usb-backend vc
 - Апстрим-проекты: Linux kernel, Arch Linux ARM, Mesa/freedreno, BlueZ,
   PipeWire, NetworkManager, Hyprland, Quickshell / end-4 `dots-hyprland` и
   LineageOS Recovery (используется только как временный root-ADB bootstrap).
+- [Arch Linux](https://archlinux.org/) — эмблема проекта использует
+  официальный логотип Arch Linux из [Arch artwork](https://archlinux.org/artwork/)
+  (см. [`assets/README.md`](assets/README.md)).
 
 ## 12. Отказ от ответственности
 
