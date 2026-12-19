@@ -1,4 +1,31 @@
-# r8q-arch-abl
+<p align="center">
+  <img src="assets/logo.svg" width="112" height="112" alt="r8q-arch-abl logo">
+</p>
+
+<h1 align="center">r8q-arch-abl</h1>
+
+<p align="center">
+  <b>Arch Linux ARM на Samsung Galaxy S20 FE 5G (r8q) — загрузка напрямую стоковым Samsung ABL</b>
+</p>
+
+<p align="center">
+  <a href="README.md"><img src="https://img.shields.io/badge/Read_in_English-1f6feb?style=for-the-badge&logo=readme&logoColor=white" alt="Read in English"></a>
+  <a href="INSTALL.ru.md"><img src="https://img.shields.io/badge/%D0%98%D0%BD%D1%81%D1%82%D1%80%D1%83%D0%BA%D1%86%D0%B8%D1%8F-238636?style=for-the-badge&logo=gitbook&logoColor=white" alt="Инструкция по установке"></a>
+  <a href="https://github.com/Milordick/r8q-arch-abl/releases"><img src="https://img.shields.io/badge/%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7%D1%8B-6e40c9?style=for-the-badge&logo=github&logoColor=white" alt="Релизы"></a>
+</p>
+
+<p align="center"><sub><a href="README.md">English</a> · <b>Русский</b></sub></p>
+
+<p align="center">
+  <img src="assets/cards/device.svg" width="360" alt="Устройство: Galaxy S20 FE 5G — SM-G780G, r8q, SM8250">
+  <img src="assets/cards/boot.svg" width="360" alt="Цепочка загрузки: стоковый Samsung ABL — recovery /dev/sda24, BCB misc">
+  <br>
+  <img src="assets/cards/kernel.svg" width="360" alt="Ядро: Linux 7.3.0-rc6 omamobile-push1 с binfmt_misc">
+  <img src="assets/cards/rootfs.svg" width="360" alt="Корневая ФС: Arch Linux ARM — ext4 с журналом и авто e2fsck">
+  <br>
+  <img src="assets/cards/display.svg" width="360" alt="Дисплей и GPU: DSI 120 Гц, DisplayPort 144 Гц, Adreno 650, Mesa 26.3.2">
+  <img src="assets/cards/usbc.svg" width="360" alt="USB-C и Power Delivery: фикс ролей MAX77705 — зарядка в доке и DisplayPort Alt Mode">
+</p>
 
 Эталонная сборка Arch Linux ARM для Samsung Galaxy S20 FE 5G (SM-G780G,
 кодовое имя r8q, SM8250). Загрузка идёт через штатный Samsung ABL из раздела
@@ -13,7 +40,9 @@ Mu-Silicium / UEFI не используется.
 > [`INSTALL.ru.md`](INSTALL.ru.md) / [`INSTALL.md`](INSTALL.md) (RU/EN). В ней
 > разобраны bootstrap через LineageOS Recovery с root-ADB, бэкапы, установка
 > Arch rootfs на `sda36`, прошивка `sda24` и BCB в `misc`, первая загрузка,
-> обновления, восстановление и возврат на сток.
+> обновления, восстановление, возврат на сток и аварийный выход из критического
+> Download Mode после неправильного ядра. Готовые загрузочные образы и пакет
+> модулей прикреплены к [Релизам](https://github.com/Milordick/r8q-arch-abl/releases).
 
 ## 1. Текущий состав сборки
 
@@ -63,7 +92,8 @@ configure/HPD, DP-1 1920x1080@144 активен, typec `power_role sink` /
 .
 ├── README.md / README.ru.md   документация на английском и русском
 ├── INSTALL.md / INSTALL.ru.md полная инструкция первой установки/прошивки (EN/RU)
-├── LICENSE                    GPL-2.0
+├── LICENSE                    GPL-3.0
+├── assets/                    минималистичный SVG-логотип и карточки для README
 ├── artifacts/                 загрузочные образы (текущий и резервный) и пакет модулей
 ├── boot/                      эталонный, auto-repair и rescue ramdisk/init, DTB, контракт ABL
 ├── desktop/                   сторонние архивы dotfiles и курсора
@@ -413,6 +443,7 @@ systemd failed=0, Bluetooth активен, Wi-Fi подключён, binfmt_mis
 | Симптом | Что проверить |
 | --- | --- |
 | ABL отклоняет образ / нет загрузки | Проверить SHA-256, размер 82694144, цель `/dev/sda24` (`recovery`), header/cmdline через `tools/verify_boot_image.py`; запустить `scripts/verify-reference.sh`; не `sda23` |
+| Критический Download Mode / залито неправильное ядро | Download Mode восстановим: заново войти в него и прошить полный сток SM-G780G по [`INSTALL.ru.md`](INSTALL.ru.md) §11.4 (или залить только проверенный образ в `RECOVERY`); никогда не пишите 82-МБ образ в `boot`/`sda23` |
 | Чёрный экран после загрузки | Проверить, что пакет модулей распакован в `/lib/modules/7.3.0-rc6-omamobile-push1`, выполнен `depmod`, загружен `msm.ko`; без модулей остаётся simpledrm |
 | Таймаут handshake в Download mode | Чистый повторный вход/переподключение USB; `samloader detect` DVIF должен отвечать; `print-pit`/`dump-pit` перезагружают без `--no-reboot`; прямой libusb делает `clear_halt` на EP `0x01`/`0x81`; прошивать только RECOVERY |
 | Повреждение/грязная ext4 | Обычный auto-repair init запускает `e2fsck` при dirty и пишет в ESP `logs/auto-fsck.txt`; при тяжёлом случае — rescue ramdisk offline fsck+journal+restore и `/root/rescue-fsck.log`; не делать жёсткий сброс во время починки |
@@ -436,7 +467,7 @@ systemd failed=0, Bluetooth активен, Wi-Fi подключён, binfmt_mis
   `third_party/iris-vaapi/`, бинарник в `rootfs/usr/lib/dri/`.
 - `tools/avbtool.py` — инструмент AOSP AVB (заголовок Apache-2.0/MIT сохранён).
 - Архивы dotfiles и курсора Bibata — сторонние материалы, см. их лицензии в
-  архивах. Лицензия репозитория — GPL-2.0 для оригинальных скриптов, документации,
+  архивах. Лицензия репозитория — GPL-3.0 для оригинальных скриптов, документации,
   патчей, оверлея и GPL-совместимых дополнений.
 - Эталонные проверки выполнены на SM-G780G (r8q) со штатным ABL, Mesa 26.3.2 и
   включёнными в репозиторий артефактами. Перед командами прошивки/форматирования

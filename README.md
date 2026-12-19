@@ -1,4 +1,31 @@
-# r8q-arch-abl
+<p align="center">
+  <img src="assets/logo.svg" width="112" height="112" alt="r8q-arch-abl logo">
+</p>
+
+<h1 align="center">r8q-arch-abl</h1>
+
+<p align="center">
+  <b>Arch Linux ARM on Samsung Galaxy S20 FE 5G (r8q) — booted directly by stock Samsung ABL</b>
+</p>
+
+<p align="center">
+  <a href="README.ru.md"><img src="https://img.shields.io/badge/%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-%D0%A7%D0%B8%D1%82%D0%B0%D1%82%D1%8C_README-1f6feb?style=for-the-badge&logo=readme&logoColor=white" alt="Читать README на русском"></a>
+  <a href="INSTALL.md"><img src="https://img.shields.io/badge/Install-guide-238636?style=for-the-badge&logo=gitbook&logoColor=white" alt="First-time installation guide"></a>
+  <a href="https://github.com/Milordick/r8q-arch-abl/releases"><img src="https://img.shields.io/badge/Releases-6e40c9?style=for-the-badge&logo=github&logoColor=white" alt="Releases"></a>
+</p>
+
+<p align="center"><sub><b>English</b> · <a href="README.ru.md">Русский</a></sub></p>
+
+<p align="center">
+  <img src="assets/cards/device.svg" width="360" alt="Device: Galaxy S20 FE 5G — SM-G780G, r8q, SM8250">
+  <img src="assets/cards/boot.svg" width="360" alt="Boot chain: stock Samsung ABL — recovery /dev/sda24, BCB misc">
+  <br>
+  <img src="assets/cards/kernel.svg" width="360" alt="Kernel: Linux 7.3.0-rc6 omamobile-push1 with binfmt_misc">
+  <img src="assets/cards/rootfs.svg" width="360" alt="Root filesystem: Arch Linux ARM — journaled ext4 with automatic e2fsck">
+  <br>
+  <img src="assets/cards/display.svg" width="360" alt="Display and GPU: DSI 120 Hz, DisplayPort 144 Hz, Adreno 650, Mesa 26.3.2">
+  <img src="assets/cards/usbc.svg" width="360" alt="USB-C and Power Delivery: MAX77705 role fix — dock charging and DisplayPort Alt Mode">
+</p>
 
 Arch Linux ARM reference build for the Samsung Galaxy S20 FE 5G (SM-G780G,
 codename r8q, SM8250), booted by the stock Samsung ABL from the recovery
@@ -13,7 +40,9 @@ role fix v1, 2026-12-17 23:10 MSK.
 > step-by-step guide [`INSTALL.md`](INSTALL.md) / [`INSTALL.ru.md`](INSTALL.ru.md)
 > (EN/RU). It covers LineageOS Recovery root-ADB bootstrap, backups, Arch
 > rootfs installation on `sda36`, flashing `sda24` and the `misc` BCB, first
-> boot, updates, recovery and rollback to stock.
+> boot, updates, recovery, rollback to stock and emergency exit from critical
+> Download Mode after a bad kernel flash. Prebuilt boot images and the matching
+> module bundle are attached to [Releases](https://github.com/Milordick/r8q-arch-abl/releases).
 
 ## 1. Current build identity
 
@@ -63,7 +92,8 @@ artifacts plus the last verified boot/RESUME logs.
 .
 ├── README.md / README.ru.md   Bilingual documentation (EN / RU)
 ├── INSTALL.md / INSTALL.ru.md Full first-time flashing/install guide (EN / RU)
-├── LICENSE                    GPL-2.0
+├── LICENSE                    GPL-3.0
+├── assets/                    Minimalist SVG logo and README feature cards
 ├── artifacts/                 Boot images (current + fallback) and module bundle
 ├── boot/                      Reference, auto-repair and rescue ramdisks/inits, DTB, ABL notes
 ├── desktop/                   Third-party dotfiles/cursor archives used at bring-up
@@ -404,6 +434,7 @@ after `max77705_usbc` fix v1 with dock+45 W: Charging +976 mA, DP-1
 | Symptom | Check |
 | --- | --- |
 | ABL rejects image / no boot | Verify SHA-256, size 82694144, target `/dev/sda24` (`recovery`), header/cmdline with `tools/verify_boot_image.py`; run `scripts/verify-reference.sh`; ensure not `sda23` |
+| Critical Download Mode / wrong kernel flashed | Download Mode is recoverable: re-enter it cleanly and flash full stock firmware for SM-G780G per [`INSTALL.md`](INSTALL.md) §11.4 (or flash only a known-good image to `RECOVERY`); never flash the 82 MB image to `boot`/`sda23` |
 | Black screen after boot | Confirm module bundle extracted to `/lib/modules/7.3.0-rc6-omamobile-push1`, `depmod` run, `msm.ko` loaded; without modules display stays on simpledrm |
 | Download mode handshake timeout | Use fresh Download mode/replug USB; `samloader detect` DVIF should respond; `print-pit`/`dump-pit` reboot unless `--no-reboot`; direct libusb uses `clear_halt` on EP `0x01`/`0x81`; flash only RECOVERY |
 | Ext4 corruption / dirty rootfs | Normal auto-repair init runs `e2fsck` when dirty and logs to ESP `logs/auto-fsck.txt`; for severe cases use rescue ramdisk offline fsck+journal+restore and inspect `/root/rescue-fsck.log`; never hard-reset during repair |
@@ -427,7 +458,7 @@ after `max77705_usbc` fix v1 with dock+45 W: Charging +976 mA, DP-1
   `third_party/iris-vaapi/`, matching binary in `rootfs/usr/lib/dri/`.
 - `tools/avbtool.py` is the AOSP AVB tool (Apache-2.0/MIT header preserved).
 - Desktop dotfiles and Bibata cursor tarballs are third-party assets; see their
-  licenses in the archives. Repository license is GPL-2.0 for original scripts,
+  licenses in the archives. Repository license is GPL-3.0 for original scripts,
   docs, patches, overlay and GPL-compatible additions.
 - Reference tests were run on SM-G780G (r8q) with stock ABL, Mesa 26.3.2 and
   checked-in artifacts. Review all flash/format commands before running; this

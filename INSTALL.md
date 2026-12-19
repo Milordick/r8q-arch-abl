@@ -54,7 +54,9 @@ git clone <URL-of-this-repository> r8q-arch-abl
 cd r8q-arch-abl
 ```
 
-The repository/Release artifacts are tracked in `artifacts/`:
+The repository and Release artifacts are published under
+[Releases](https://github.com/Milordick/r8q-arch-abl/releases) and tracked in
+`artifacts/`:
 
 | File | Size (bytes) | SHA-256 |
 | --- | ---: | --- |
@@ -630,22 +632,94 @@ return to **LineageOS Recovery without touching userdata**:
    `recovery` (`dd if=/tmp/rec.img of=/dev/block/by-name/recovery bs=4M conv=fsync`),
    verify the SHA-256, make sure `misc` still has `boot-recovery`, and reboot.
 
-### 11.4 Roll back to stock Android
+### 11.4 Critical Download Mode / wrong kernel -> full stock restore
 
-1. Clear the BCB first so stock Android does not stay stuck booting the recovery
-   partition. From LineageOS Recovery ADB root (or as root in Arch on
-   `/dev/disk/by-partlabel/misc`):
+If a wrong/incompatible kernel, boot image or `vbmeta` was flashed (or the
+82,694,144-byte image was written to the wrong partition), the phone can stop in
+**Download Mode** with red error text (`SECURE CHECK FAIL`, `KERNEL`, `recovery`,
+etc.) or reboot into Download Mode instead of Linux. This is not a brick:
+Download Mode is the bootloader's flashing mode and remains usable while the
+bootloader is intact and unlocked. Do not panic, do not flash random images,
+and never write the 82 MB image to `boot` (`sda23`).
 
-   ```sh
-   adb shell 'dd if=/dev/zero of=/dev/block/by-name/misc bs=32 count=1 conv=notrunc && sync'
-   ```
+**Step 1 — get a clean Download Mode and verify USB.**
 
-2. Enter Download Mode and flash a complete **SM-G780G (r8q)** stock firmware
-   package (`BL`, `AP`, `CP`, `HOME_CSC` or `CSC` for a full wipe) with
-   Odin4/samloader/Odin. This restores stock `boot`, `recovery`, `vbmeta` and
-   the rest of the firmware. Never use firmware for another model.
-3. Let stock Android boot (first boot after data reset takes several minutes).
-   If FRP asks for the previously synced Google account, use that account.
+- Unplug USB. Hold **Vol-Down + Power** for 7-10 seconds until the screen goes
+  black. Immediately hold **Vol-Up + Vol-Down**, plug the USB cable, and press
+  **Vol-Up** at the warning screen.
+- `lsusb | grep 04e8:685d` must show `04e8:685d`. If missing, repeat with another
+  USB data cable/port (no hub), and let the phone charge for a minute.
+- If `samloader` times out with a handshake error, unplug/replug and repeat.
+  `samloader detect` or `odin4 -l` should list the device; as a fallback USB
+  backend try `samloader --usb-backend vcom flash ...`.
+
+**Step 2 — choose: quick Arch restore (no wipe) or full stock restore.**
+
+- **Quick Arch restore** (only the boot image is bad and `userdata` is intact):
+  from Download Mode flash only a known-good image to `RECOVERY`:
+
+  ```sh
+  samloader flash --wait -p RECOVERY artifacts/recovery-omamobile-stable-all-final.img
+  # or: artifacts/recovery-omamobile-binfmt-20261217.img
+  ```
+
+  This does not erase `userdata`; verify the SHA-256 after boot. Keep the
+  original `misc` BCB (`boot-recovery`) so ABL keeps booting `sda24`.
+- **Full stock restore** (recommended for a clean stock Android, or if the boot
+  chain/`vbmeta` is broken): use a complete **SM-G780G (r8q)** stock firmware
+  package. Reference tested firmware: `G780GXXU3CVC2` / `G780GOXM3CVC1`
+  (Android 12, bootloader U3) with `BL`, `AP`, `CP` and `CSC` (or `HOME_CSC`)
+  `.tar.md5` files. Never flash firmware for another model; a newer bootloader
+  revision cannot be downgraded.
+
+**Step 3 — clear the persistent `misc` BCB.**
+
+After the Arch/Lineage setup, `misc` contains the BCB `boot-recovery`, which
+makes stock ABL boot the `recovery` partition every time. If you flash stock
+while it is set, stock Android may keep booting stock recovery instead of the
+system. Clear it first from LineageOS Recovery root ADB (you can flash Lineage
+recovery + vbmeta from Download Mode as in §4, boot `Vol-Up + Power`, and enable
+`Advanced -> Enable ADB`):
+
+```sh
+adb shell 'dd if=/dev/zero of=/dev/block/by-name/misc bs=32 count=1 conv=notrunc && sync'
+```
+
+Then reboot to Download Mode (`adb reboot download` or the key combo above).
+
+**Step 4 — verify and flash the full stock package.**
+
+Check the MD5 sums first, then flash all four parts with `odin4` (the tested
+path on the reference SM-G780G). Run from the folder with the extracted
+firmware files; the reference names look like
+`BL_G780GXXU3CVC2_...tar.md5`, `AP_G780GXXU3CVC2_...tar.md5`,
+`CP_G780GXXU3CVC2_...tar.md5`, `CSC_OXM_G780GOXM3CVC1_...tar.md5`:
+
+```sh
+samloader verify-md5 BL_G780G*.tar.md5 AP_G780G*.tar.md5 CP_G780G*.tar.md5 CSC_*.tar.md5
+DEV=$(odin4 -l 2>/dev/null | head -n 1); echo "$DEV"
+odin4 \
+  -b BL_G780G*.tar.md5 \
+  -a AP_G780G*.tar.md5 \
+  -c CP_G780G*.tar.md5 \
+  -s CSC_*.tar.md5 \
+  -d "$DEV"
+```
+
+Use `CSC_...` for a full wipe (clean stock) or `HOME_CSC_...` only if you
+intentionally want to keep `userdata`. Odin3/Odin4 GUI or Heimdall can be used
+with the same four slots BL/AP/CP/CSC. Do not unplug the USB cable while
+flashing and do not flash only `AP` — all four parts are required. If your
+firmware filenames differ slightly, pass the exact paths instead of the globs.
+
+**Step 5 — first stock boot.**
+
+The phone reboots automatically; the first Android boot takes 5-10 minutes. If
+it stays on the Samsung logo or in stock recovery, boot stock recovery and run
+**Factory data reset**, then reboot. If FRP asks for the previously synced
+Google account, use that account. The bootloader remains unlocked (orange
+warning); do not relock it unless the phone is 100% stock and you accept another
+full wipe. To return to Arch later, repeat this guide from §3.
 
 ### 11.5 Troubleshooting
 
