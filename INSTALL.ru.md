@@ -661,7 +661,7 @@ sync; reboot
   минуту.
 - Если `samloader` падает с таймаутом handshake — отключите/переподключите USB
   и повторите. `samloader detect` или `odin4 -l` должны показать устройство;
-  как запасной USB-backend попробуйте `samloader --usb-backend vcom flash ...`.
+  как запасной USB-backend попробуйте `samloader flash --wait --usb-backend vcom ...`.
 
 **Шаг 2 — выберите: быстрое восстановление Arch (без стирания) или полный сток.**
 
@@ -682,6 +682,24 @@ sync; reboot
   `AP`, `CP` и `CSC` (или `HOME_CSC`) `.tar.md5`. Никогда не прошивайте
   прошивку другой модели; более новую ревизию загрузчика откатить нельзя.
 
+  Проверенная прошивка была скачана из Samsung FUS через `samloader 2.2.0`
+  (в репозитории и Релизах не зеркалируется). Источник/версия:
+  `G780GXXU3CVC2/G780GOXM3CVC1/G780GXXU3CVC2/G780GXXU3CVC2`, регион `SER`
+  (Россия), `G780GXXU3CVC2_SER.zip` (6 901 412 814 байт); зеркала для
+  браузера:
+  [SamMobile SM-G780G / SER](https://www.sammobile.com/samsung/galaxy-s20-fe/firmware/SM-G780G/SER/)
+  и [SamFrew SM-G780G](https://samfrew.com/model/SM-G780G/).
+
+  ```sh
+  samloader check-update --model SM-G780G --region SER --all
+  samloader download \
+    --model SM-G780G --region SER \
+    --version "G780GXXU3CVC2/G780GOXM3CVC1/G780GXXU3CVC2/G780GXXU3CVC2" \
+    -o G780GXXU3CVC2_SER.zip
+  mkdir -p stock_CVC2 && unzip -o G780GXXU3CVC2_SER.zip -d stock_CVC2
+  cd stock_CVC2
+  ```
+
 **Шаг 3 — очистите постоянный BCB в `misc`.**
 
 После установки Arch/Lineage в `misc` лежит BCB `boot-recovery`, из-за которого
@@ -700,20 +718,45 @@ adb shell 'dd if=/dev/zero of=/dev/block/by-name/misc bs=32 count=1 conv=notrunc
 
 **Шаг 4 — проверьте и прошейте полный сток.**
 
-Сначала проверьте MD5, затем прошейте все четыре части через `odin4`
-(проверенный путь на эталонном SM-G780G). Выполняйте из каталога с
-распакованными файлами прошивки; эталонные имена выглядят так:
-`BL_G780GXXU3CVC2_...tar.md5`, `AP_G780GXXU3CVC2_...tar.md5`,
-`CP_G780GXXU3CVC2_...tar.md5`, `CSC_OXM_G780GOXM3CVC1_...tar.md5`:
+Сначала проверьте MD5. Выполняйте из каталога `stock_CVC2/` с распакованными
+файлами; эталонные имена:
+
+```text
+BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5
+AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5
+CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5
+CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+HOME_CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+```
+
+Проверьте MD5 и прошейте все четыре части через `samloader 2.2.0` (точная
+команда для SM-G780G / SER; `CSC_*` — полное стирание, `HOME_CSC_*` — сохранить
+данные):
 
 ```sh
-samloader verify-md5 BL_G780G*.tar.md5 AP_G780G*.tar.md5 CP_G780G*.tar.md5 CSC_*.tar.md5
+samloader verify-md5 \
+  BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5 \
+  CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+
+samloader flash --wait \
+  -b BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -a AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5 \
+  -c CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -s CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+```
+
+На эталонном телефоне полная прошивка стока была проверена через `odin4` теми же
+четырьмя файлами:
+
+```sh
 DEV=$(odin4 -l 2>/dev/null | head -n 1); echo "$DEV"
 odin4 \
-  -b BL_G780G*.tar.md5 \
-  -a AP_G780G*.tar.md5 \
-  -c CP_G780G*.tar.md5 \
-  -s CSC_*.tar.md5 \
+  -b BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -a AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5 \
+  -c CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -s CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5 \
   -d "$DEV"
 ```
 
@@ -762,3 +805,6 @@ recovery, сделайте **Factory data reset** и перезагрузите�
 - Проверенная эталонная сборка и все контрольные суммы описаны в
   [`README.ru.md`](README.ru.md), [`reference/README.md`](reference/README.md)
   и [`boot/README.md`](boot/README.md).
+- Это неофициальный общественный проект, не связанный с Samsung, Qualcomm,
+  Google или Arch Linux; полный отказ от ответственности — в
+  [`README.ru.md`](README.ru.md) §12. Прошивка выполняется на ваш страх и риск.

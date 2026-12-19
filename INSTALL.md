@@ -651,7 +651,7 @@ and never write the 82 MB image to `boot` (`sda23`).
   USB data cable/port (no hub), and let the phone charge for a minute.
 - If `samloader` times out with a handshake error, unplug/replug and repeat.
   `samloader detect` or `odin4 -l` should list the device; as a fallback USB
-  backend try `samloader --usb-backend vcom flash ...`.
+  backend try `samloader flash --wait --usb-backend vcom ...`.
 
 **Step 2 — choose: quick Arch restore (no wipe) or full stock restore.**
 
@@ -672,6 +672,23 @@ and never write the 82 MB image to `boot` (`sda23`).
   `.tar.md5` files. Never flash firmware for another model; a newer bootloader
   revision cannot be downgraded.
 
+  The tested firmware was downloaded from Samsung FUS with `samloader 2.2.0`
+  and is not mirrored in this repository or Releases. Source/version:
+  `G780GXXU3CVC2/G780GOXM3CVC1/G780GXXU3CVC2/G780GXXU3CVC2`, region `SER`
+  (Russia), `G780GXXU3CVC2_SER.zip` (6,901,412,814 bytes); browser mirrors:
+  [SamMobile SM-G780G / SER](https://www.sammobile.com/samsung/galaxy-s20-fe/firmware/SM-G780G/SER/)
+  and [SamFrew SM-G780G](https://samfrew.com/model/SM-G780G/).
+
+  ```sh
+  samloader check-update --model SM-G780G --region SER --all
+  samloader download \
+    --model SM-G780G --region SER \
+    --version "G780GXXU3CVC2/G780GOXM3CVC1/G780GXXU3CVC2/G780GXXU3CVC2" \
+    -o G780GXXU3CVC2_SER.zip
+  mkdir -p stock_CVC2 && unzip -o G780GXXU3CVC2_SER.zip -d stock_CVC2
+  cd stock_CVC2
+  ```
+
 **Step 3 — clear the persistent `misc` BCB.**
 
 After the Arch/Lineage setup, `misc` contains the BCB `boot-recovery`, which
@@ -689,20 +706,44 @@ Then reboot to Download Mode (`adb reboot download` or the key combo above).
 
 **Step 4 — verify and flash the full stock package.**
 
-Check the MD5 sums first, then flash all four parts with `odin4` (the tested
-path on the reference SM-G780G). Run from the folder with the extracted
-firmware files; the reference names look like
-`BL_G780GXXU3CVC2_...tar.md5`, `AP_G780GXXU3CVC2_...tar.md5`,
-`CP_G780GXXU3CVC2_...tar.md5`, `CSC_OXM_G780GOXM3CVC1_...tar.md5`:
+Check the MD5 sums first. Run from `stock_CVC2/` with the extracted firmware
+files; the reference names are:
+
+```text
+BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5
+AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5
+CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5
+CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+HOME_CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+```
+
+Verify MD5 and flash all four parts with `samloader 2.2.0` (exact SM-G780G /
+SER command; `CSC_*` = full wipe, `HOME_CSC_*` = keep data):
 
 ```sh
-samloader verify-md5 BL_G780G*.tar.md5 AP_G780G*.tar.md5 CP_G780G*.tar.md5 CSC_*.tar.md5
+samloader verify-md5 \
+  BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5 \
+  CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+
+samloader flash --wait \
+  -b BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -a AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5 \
+  -c CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -s CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+```
+
+The reference unit's full stock flash was verified with `odin4` using the same
+four files:
+
+```sh
 DEV=$(odin4 -l 2>/dev/null | head -n 1); echo "$DEV"
 odin4 \
-  -b BL_G780G*.tar.md5 \
-  -a AP_G780G*.tar.md5 \
-  -c CP_G780G*.tar.md5 \
-  -s CSC_*.tar.md5 \
+  -b BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -a AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5 \
+  -c CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -s CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5 \
   -d "$DEV"
 ```
 
@@ -750,3 +791,6 @@ full wipe. To return to Arch later, repeat this guide from §3.
 - The tested reference build and all checksums are documented in
   [`README.md`](README.md), [`reference/README.md`](reference/README.md) and
   [`boot/README.md`](boot/README.md).
+- This is an unofficial community project, not affiliated with Samsung,
+  Qualcomm, Google or Arch Linux; see the full disclaimer in
+  [`README.md`](README.md) §12. Flashing is at your own risk.

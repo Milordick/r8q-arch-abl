@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="112" viewBox="0 0 400 112" role="img" aria-label="DEVICE: Galaxy S20 FE 5G — SM-G780G · r8q · SM8250">
+  <rect x="1" y="1" width="398" height="110" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <rect x="22" y="26" width="3" height="60" rx="1.5" fill="#1793d1"/>
+  <text x="38" y="34" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.5" font-weight="700" letter-spacing="1.8" fill="#0969da">DEVICE</text>
+  <text x="38" y="64" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="21" font-weight="600" fill="#1f2328">Galaxy S20 FE 5G</text>
+  <text x="38" y="86" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#57606a">SM-G780G · r8q · SM8250</text>
+  <g transform="translate(354 44)" fill="none" stroke="#1793d1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="1.5" width="14" height="21" rx="2.5"/><path d="M10 19h4"/></g>
+</svg>

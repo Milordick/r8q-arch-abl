@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="112" viewBox="0 0 400 112" role="img" aria-label="KERNEL: Linux 7.3.0-rc6 — omamobile-push1 · binfmt_misc">
+  <rect x="1" y="1" width="398" height="110" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <rect x="22" y="26" width="3" height="60" rx="1.5" fill="#1793d1"/>
+  <text x="38" y="34" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.5" font-weight="700" letter-spacing="1.8" fill="#0969da">KERNEL</text>
+  <text x="38" y="64" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="21" font-weight="600" fill="#1f2328">Linux 7.3.0-rc6</text>
+  <text x="38" y="86" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#57606a">omamobile-push1 · binfmt_misc</text>
+  <g transform="translate(354 44)" fill="none" stroke="#1793d1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 7V3M12 7V3M15 7V3M9 17v4M12 17v4M15 17v4M7 9H3M7 12H3M7 15H3M17 9h4M17 12h4M17 15h4"/></g>
+</svg>

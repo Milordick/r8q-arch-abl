@@ -9,22 +9,40 @@
 </p>
 
 <p align="center">
-  <a href="README.md"><img src="https://img.shields.io/badge/Read_in_English-1f6feb?style=for-the-badge&logo=readme&logoColor=white" alt="Read in English"></a>
+  <a href="README.md#english"><img src="https://img.shields.io/badge/Read_in_English-1f6feb?style=for-the-badge&logo=readme&logoColor=white" alt="Read in English"></a>
   <a href="INSTALL.ru.md"><img src="https://img.shields.io/badge/%D0%98%D0%BD%D1%81%D1%82%D1%80%D1%83%D0%BA%D1%86%D0%B8%D1%8F-238636?style=for-the-badge&logo=gitbook&logoColor=white" alt="Инструкция по установке"></a>
   <a href="https://github.com/Milordick/r8q-arch-abl/releases"><img src="https://img.shields.io/badge/%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7%D1%8B-6e40c9?style=for-the-badge&logo=github&logoColor=white" alt="Релизы"></a>
 </p>
 
-<p align="center"><sub><a href="README.md">English</a> · <b>Русский</b></sub></p>
+<p align="center"><sub><a href="README.md#english">English</a> · <b>Русский</b> · <a href="README.md#russian">в общем README</a></sub></p>
 
 <p align="center">
-  <img src="assets/cards/device.svg" width="360" alt="Устройство: Galaxy S20 FE 5G — SM-G780G, r8q, SM8250">
-  <img src="assets/cards/boot.svg" width="360" alt="Цепочка загрузки: стоковый Samsung ABL — recovery /dev/sda24, BCB misc">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/cards/device-dark.svg">
+    <img src="assets/cards/device-light.svg" width="360" alt="Устройство: Galaxy S20 FE 5G — SM-G780G, r8q, SM8250">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/cards/boot-dark.svg">
+    <img src="assets/cards/boot-light.svg" width="360" alt="Цепочка загрузки: стоковый Samsung ABL — recovery /dev/sda24, BCB misc">
+  </picture>
   <br>
-  <img src="assets/cards/kernel.svg" width="360" alt="Ядро: Linux 7.3.0-rc6 omamobile-push1 с binfmt_misc">
-  <img src="assets/cards/rootfs.svg" width="360" alt="Корневая ФС: Arch Linux ARM — ext4 с журналом и авто e2fsck">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/cards/kernel-dark.svg">
+    <img src="assets/cards/kernel-light.svg" width="360" alt="Ядро: Linux 7.3.0-rc6 omamobile-push1 с binfmt_misc">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/cards/rootfs-dark.svg">
+    <img src="assets/cards/rootfs-light.svg" width="360" alt="Корневая ФС: Arch Linux ARM — ext4 с журналом и авто e2fsck">
+  </picture>
   <br>
-  <img src="assets/cards/display.svg" width="360" alt="Дисплей и GPU: DSI 120 Гц, DisplayPort 144 Гц, Adreno 650, Mesa 26.3.2">
-  <img src="assets/cards/usbc.svg" width="360" alt="USB-C и Power Delivery: фикс ролей MAX77705 — зарядка в доке и DisplayPort Alt Mode">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/cards/display-dark.svg">
+    <img src="assets/cards/display-light.svg" width="360" alt="Дисплей и GPU: DSI 120 Гц, DisplayPort 144 Гц, Adreno 650, Mesa 26.3.2">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/cards/usbc-dark.svg">
+    <img src="assets/cards/usbc-light.svg" width="360" alt="USB-C и Power Delivery: фикс ролей MAX77705 — зарядка в доке и DisplayPort Alt Mode">
+  </picture>
 </p>
 
 Эталонная сборка Arch Linux ARM для Samsung Galaxy S20 FE 5G (SM-G780G,
@@ -473,3 +491,86 @@ systemd failed=0, Bluetooth активен, Wi-Fi подключён, binfmt_mis
   включёнными в репозиторий артефактами. Перед командами прошивки/форматирования
   проверьте их вручную; репозиторий сам ничего не загружает и не изменяет
   устройство.
+
+## 10. Стоковая прошивка и точные команды samloader для SM-G780G / SER
+
+Эталонная заводская прошивка была скачана напрямую из Samsung FUS через
+`samloader 2.2.0` (в репозитории и Релизах она не зеркалируется):
+`G780GXXU3CVC2` / `G780GOXM3CVC1` (`G780GXXU3CVC2/G780GOXM3CVC1/G780GXXU3CVC2/G780GXXU3CVC2`),
+регион `SER` (Россия), Android 12, архив `G780GXXU3CVC2_SER.zip`
+(6 901 412 814 байт). Зеркала для браузера:
+[SamMobile SM-G780G / SER](https://www.sammobile.com/samsung/galaxy-s20-fe/firmware/SM-G780G/SER/)
+и [SamFrew SM-G780G](https://samfrew.com/model/SM-G780G/) — выбирайте сборку
+`G780GXXU3CVC2` / `G780GOXM3CVC1`. Используйте только прошивку **SM-G780G**.
+
+```sh
+# Проверить доступные версии и скачать точную проверенную прошивку из Samsung FUS
+samloader check-update --model SM-G780G --region SER --all
+samloader download \
+  --model SM-G780G --region SER \
+  --version "G780GXXU3CVC2/G780GOXM3CVC1/G780GXXU3CVC2/G780GXXU3CVC2" \
+  -o G780GXXU3CVC2_SER.zip
+
+# Распаковать пять файлов .tar.md5 (BL, AP, CP, CSC, HOME_CSC)
+mkdir -p stock_CVC2 && unzip -o G780GXXU3CVC2_SER.zip -d stock_CVC2
+cd stock_CVC2
+
+# Проверить MD5 перед прошивкой
+samloader verify-md5 \
+  BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5 \
+  CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+```
+
+Полная прошивка стока из Download Mode через `samloader 2.2.0` (все четыре слота;
+`CSC_*` стирает `userdata`, `HOME_CSC_*` сохраняет данные). Сначала очистите
+постоянный BCB в `misc`, как описано в [`INSTALL.ru.md`](INSTALL.ru.md) §11.4:
+
+```sh
+samloader flash --wait \
+  -b BL_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -a AP_G780GXXU3CVC2_G780GXXU3CVC2_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT_meta_OS12.tar.md5 \
+  -c CP_G780GXXU3CVC2_CP21801454_MCL23837849_MQB49829905_REV00_user_low_ship_MULTI_CERT.tar.md5 \
+  -s CSC_OXM_G780GOXM3CVC1_CL23796736_QB49679091_REV00_user_low_ship_MULTI_CERT.tar.md5
+```
+
+На эталонном телефоне полная прошивка стока была проверена через `odin4` теми же
+четырьмя файлами:
+
+```sh
+DEV=$(odin4 -l 2>/dev/null | head -n 1); echo "$DEV"
+odin4 -b BL_...tar.md5 -a AP_...tar.md5 -c CP_...tar.md5 -s CSC_...tar.md5 -d "$DEV"
+```
+
+Если `samloader` не проходит USB handshake в Download Mode — заново войдите в
+Download Mode и повторите, либо добавьте `--usb-backend vcom` после `flash`.
+Аварийные шаги при неправильном ядре / критическом Download Mode — в
+[`INSTALL.ru.md`](INSTALL.ru.md) §11.4.
+
+## 11. Благодарности
+
+- [sitsirK/r8q-arch](https://github.com/sitsirK/r8q-arch) — r8q bring-up Arch
+  Linux ARM, DTS/конфиги и наработки по initramfs/установщику, на которых
+  основан этот проект.
+- [derekross/omamobile](https://github.com/derekross/omamobile) и
+  [derekross/linux-omamobile](https://github.com/derekross/linux-omamobile) —
+  конфигурация устройства omamobile и база ядра Linux 7.3.0-rc6 omamobile
+  (`4d235a595f28284e521f625c3dce6c3ff3927c71`).
+- [CFM880/iris-vaapi](https://github.com/CFM880/iris-vaapi) — исходники
+  GPLv2 VA-API драйвера.
+- Апстрим-проекты: Linux kernel, Arch Linux ARM, Mesa/freedreno, BlueZ,
+  PipeWire, NetworkManager, Hyprland, Quickshell / end-4 `dots-hyprland` и
+  LineageOS Recovery (используется только как временный root-ADB bootstrap).
+
+## 12. Отказ от ответственности
+
+Это неофициальный общественный проект. Он не связан с Samsung Electronics,
+Qualcomm, Google, Arch Linux, LineageOS или авторами апстрима, не одобрен и не
+спонсируется ими; все товарные знаки принадлежат их владельцам. Разблокировка
+загрузчика, прошивка кастомных образов или `vbmeta`, форматирование `userdata`
+и изменение разделов могут снять Knox, лишить гарантии, стереть все данные и
+превратить устройство в кирпич. Всё предоставляется «КАК ЕСТЬ», без каких-либо
+гарантий, на условиях GPL-3.0. Проприетарная прошивка, ключи подписи и личные
+данные в репозиторий не входят. Вы действуете на свой страх и риск и только с
+прошивками/образами для **SM-G780G (r8q)**.
