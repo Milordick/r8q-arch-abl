@@ -1,6 +1,6 @@
 # First-time installation: stock SM-G780G (r8q) with LineageOS Recovery
 
-This is the complete first-time procedure for a **Samsung Galaxy S20 FE 5G
+This is the complete first-time procedure for a **Samsung Galaxy S20 FE 4G
 SM-G780G (r8q, SM8250)** that is still on stock Android: unlock the bootloader,
 use **LineageOS Recovery** as a temporary root-ADB bootstrap, install Arch Linux
 ARM onto `userdata` (`/dev/sda36`), flash the Arch boot image to `recovery`
@@ -27,8 +27,10 @@ Read this list before touching the phone:
 - **Data loss:** formatting `userdata` (`/dev/sda36`) erases Android, all apps,
   photos and internal storage. Unlocking the bootloader also wipes the phone.
   Back up everything you need first.
-- **Model check:** this guide is only for **SM-G780G / r8q**. Do not flash these
-  files to SM-G780F, SM-G781B or any other model.
+- **Model check:** this guide is only for **SM-G780G / r8q**, the
+  **Galaxy S20 FE 4G** (LTE, Snapdragon 865, no 5G modem). Do not flash these
+  files to SM-G780F (Exynos), Galaxy S20 FE 5G models (SM-G781B / SM-G781U /
+  etc.) or any other model.
 - **Never flash these images to `boot` (`/dev/sda23`, 64 MiB).** The Arch boot
   image is 82,694,144 bytes and belongs only on `recovery` (`/dev/sda24`).
   Flashing it to `boot` bricks the boot path and forces Download Mode.

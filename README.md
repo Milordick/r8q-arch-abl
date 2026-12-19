@@ -5,8 +5,8 @@
 <h1 align="center">r8q-arch-abl</h1>
 
 <p align="center">
-  <b>Arch Linux ARM on Samsung Galaxy S20 FE 5G (r8q) — booted directly by stock Samsung ABL</b><br>
-  <sub>Arch Linux ARM на Samsung Galaxy S20 FE 5G (r8q) — загрузка напрямую стоковым Samsung ABL</sub>
+  <b>Arch Linux ARM on Samsung Galaxy S20 FE 4G (r8q) — booted directly by stock Samsung ABL</b><br>
+  <sub>Arch Linux ARM на Samsung Galaxy S20 FE 4G (r8q) — загрузка напрямую стоковым Samsung ABL</sub>
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/cards/device-dark.svg">
-    <img src="assets/cards/device-light.svg" width="360" alt="Device: Galaxy S20 FE 5G — SM-G780G, r8q, SM8250">
+    <img src="assets/cards/device-light.svg" width="360" alt="Device: Galaxy S20 FE 4G — SM-G780G, r8q, SM8250">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/cards/boot-dark.svg">
@@ -48,10 +48,14 @@
 
 <a id="english"></a>
 
-Arch Linux ARM reference build for the Samsung Galaxy S20 FE 5G (SM-G780G,
+Arch Linux ARM reference build for the Samsung Galaxy S20 FE 4G (SM-G780G,
 codename r8q, SM8250), booted by the stock Samsung ABL from the recovery
 partition (`/dev/sda24`) with a mainline Linux 7.3.0-rc6 omamobile kernel.
 Mu-Silicium / UEFI is not used.
+
+> **Model note:** **SM-G780G is the Galaxy S20 FE 4G** (LTE, Snapdragon 865) —
+> it has **no 5G modem**. The 5G models are SM-G781B / SM-G781U / etc.; do not
+> flash firmware or images intended for other models.
 
 Reference system date: 2026-12-19 (MSK). All paths below are relative to the
 repository root unless noted. Latest functional change: MAX77705 USB-C/PD/DP
@@ -69,7 +73,7 @@ role fix v1, 2026-12-17 23:10 MSK.
 
 | Item | Value |
 | --- | --- |
-| Device | Samsung Galaxy S20 FE 5G, SM-G780G, r8q, SM8250 |
+| Device | Samsung Galaxy S20 FE 4G, SM-G780G, r8q, SM8250 |
 | Bootloader | Stock Samsung ABL, unlocked (orange), boot partition `/dev/sda24` (`recovery`) |
 | Kernel release | `7.3.0-rc6-omamobile-push1` (current build #1, 2026-12-17) |
 | Kernel base | `derekross/linux-omamobile` commit `4d235a595f28284e521f625c3dce6c3ff3927c71` |
@@ -577,15 +581,19 @@ are not included. Proceed at your own risk and only with firmware/images for
 <h1 align="center">r8q-arch-abl · Русский</h1>
 
 <p align="center">
-  <b>Arch Linux ARM на Samsung Galaxy S20 FE 5G (r8q) — загрузка напрямую стоковым Samsung ABL</b>
+  <b>Arch Linux ARM на Samsung Galaxy S20 FE 4G (r8q) — загрузка напрямую стоковым Samsung ABL</b>
 </p>
 
 <p align="center"><sub><a href="#english">↑ English</a> · <b>Русский</b> · <a href="README.ru.md">README.ru.md</a></sub></p>
 
-Эталонная сборка Arch Linux ARM для Samsung Galaxy S20 FE 5G (SM-G780G,
+Эталонная сборка Arch Linux ARM для Samsung Galaxy S20 FE 4G (SM-G780G,
 кодовое имя r8q, SM8250). Загрузка идёт через штатный Samsung ABL из раздела
 recovery (`/dev/sda24`) с mainline-ядром Linux 7.3.0-rc6 omamobile.
 Mu-Silicium / UEFI не используется.
+
+> **Важно по модели:** **SM-G780G — это Galaxy S20 FE 4G** (LTE, Snapdragon 865)
+> **без 5G-модема**. 5G-версии — SM-G781B / SM-G781U и другие; не прошивайте
+> прошивки и образы, предназначенные для других моделей.
 
 Дата эталонной системы: 2026-12-19 (MSK). Все пути ниже указаны относительно
 корня репозитория, если не сказано иное. Последнее функциональное изменение:
@@ -603,7 +611,7 @@ Mu-Silicium / UEFI не используется.
 
 | Параметр | Значение |
 | --- | --- |
-| Устройство | Samsung Galaxy S20 FE 5G, SM-G780G, r8q, SM8250 |
+| Устройство | Samsung Galaxy S20 FE 4G, SM-G780G, r8q, SM8250 |
 | Загрузчик | Штатный Samsung ABL, разблокирован (orange), загрузочный раздел `/dev/sda24` (`recovery`) |
 | Версия ядра | `7.3.0-rc6-omamobile-push1` (текущая сборка #1, 2026-12-17) |
 | База ядра | `derekross/linux-omamobile`, коммит `4d235a595f28284e521f625c3dce6c3ff3927c71` |
